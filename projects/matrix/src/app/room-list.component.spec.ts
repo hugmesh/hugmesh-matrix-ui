@@ -258,6 +258,16 @@ describe('RoomListComponent', () => {
     expect(label).toBeTruthy();
   });
 
+  it('keeps the create-room privacy select and name field at least 24px tall (the select was 21px)', () => {
+    component.showCreate.set(true);
+    fixture.detectChanges();
+    for (const sel of ['#create-preset', '#create-name']) {
+      const el: HTMLElement | null = fixture.nativeElement.querySelector(sel);
+      expect(el).withContext(sel).toBeTruthy();
+      expect(el!.getBoundingClientRect().height).withContext(`${sel} height`).toBeGreaterThanOrEqual(24);
+    }
+  });
+
   it('shows a role=alert error and does not create a room when the name is blank', async () => {
     component.showCreate.set(true);
     component.newName = '   ';
