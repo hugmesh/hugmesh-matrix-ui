@@ -63,6 +63,8 @@ export class MeshUserPickerComponent implements ControlValueAccessor, OnInit, On
   @Input() testId: string | null = null;
   @Input() placeholder = '@user:server';
   @Input() describedBy: string | null = '';
+  /** A comma/space separated list of ids: the search follows the LAST entry and picking completes it. */
+  @Input() multi = false;
   /** Fired when Enter is pressed and no option is highlighted: the parent's own submit. */
   @Output() enterKey = new EventEmitter<void>();
   @ViewChild('box', { static: true }) box!: ElementRef<HTMLInputElement>;
@@ -133,16 +135,24 @@ export class MeshUserPickerComponent implements ControlValueAccessor, OnInit, On
   pick(u: MeshUser, ev?: Event): void {
     ev?.preventDefault();   // keep focus in the box (a mousedown would blur it first)
     const id = this.mxid(u);
-    this.value.set(id);
-    this.onChange(id);
+    const next = this.multi ? this.value().slice(0, this.lastEntryStart(this.value())) + id + ', ' : id;
+    this.value.set(next);
+    this.onChange(next);
     this.close();
     this.status.set(`${u.username} selected`);
   }
 
   /** What to search for: the typed name without a leading @; a full id (has a server part) searches nothing. */
   private fragmentOf(text: string): string {
-    const t = text.trim().replace(/^@/, '');
+    const entry = this.multi ? text.slice(this.lastEntryStart(text)) : text;
+    const t = entry.trim().replace(/^@/, '');
     return t.includes(':') ? '' : t;
+  }
+
+  /** Where the entry being typed starts (after the last comma or whitespace) in multi mode. */
+  private lastEntryStart(text: string): number {
+    const m = /[\s,]+(?=[^\s,]*$)/.exec(text);
+    return m ? m.index + m[0].length : 0;
   }
 
   private lookup(frag: string, mine: number): void {
