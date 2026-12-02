@@ -15,6 +15,15 @@ class HostComponent {
   enters = 0;
 }
 
+@Component({
+  standalone: true,
+  imports: [FormsModule, MeshUserPickerComponent],
+  template: `<hug-mesh-user-picker inputId="many" [multi]="true" [(ngModel)]="many" />`,
+})
+class MultiHostComponent {
+  many = '';
+}
+
 describe('MeshUserPickerComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
   let http: HttpTestingController;
@@ -127,4 +136,36 @@ describe('MeshUserPickerComponent', () => {
     expect(host.who).toBe('@carol:hs.example');
     flush();
   }));
+
+  describe('multi (a comma separated list of ids)', () => {
+    let mfix: ComponentFixture<MultiHostComponent>;
+    const minput = (): HTMLInputElement => mfix.nativeElement.querySelector('input');
+    const mtype = (text: string) => { minput().value = text; minput().dispatchEvent(new Event('input')); mfix.detectChanges(); };
+
+    beforeEach(async () => {
+      mfix = TestBed.createComponent(MultiHostComponent);
+      mfix.detectChanges();
+      await mfix.whenStable();   // the picker learns its server name (@x:server) from an async whoami
+    });
+
+    it('searches only the entry being typed and completing it keeps the earlier ones', fakeAsync(() => {
+      tick();
+      mtype('@alice:hs.example, al'); tick(DEBOUNCE_MS + 1);
+      const req = http.expectOne((r) => r.url.endsWith('/directory/search'));
+      expect(req.request.params.get('q')).toBe('al');
+      req.flush(rows);
+      mfix.detectChanges();
+      mfix.nativeElement.querySelectorAll('[role=option]')[1].dispatchEvent(new MouseEvent('mousedown', { cancelable: true }));
+      mfix.detectChanges();
+      expect(mfix.componentInstance.many).toBe('@alice:hs.example, @alina:hs.example, ');
+      flush();
+    }));
+
+    it('does not search an entry that is already a full id, nor a separator with nothing after it', fakeAsync(() => {
+      mtype('@alice:hs.example'); tick(DEBOUNCE_MS + 50);
+      mtype('@alice:hs.example, '); tick(DEBOUNCE_MS + 50);
+      http.expectNone((r) => r.url.endsWith('/directory/search'));
+      flush();
+    }));
+  });
 });
