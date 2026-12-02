@@ -62,8 +62,9 @@
       join with the same permissions as you.
     </p>
     <label class="sr" for="create-invites">Invite people (optional)</label>
-    <hug-mesh-user-picker name="invites" inputId="create-invites" testId="input-create-invites" [(ngModel)]="newInvites"
-                          [multi]="true" placeholder="@user:server, @other:server" describedBy="create-invites-help" />
+    <input id="create-invites" data-testid="input-create-invites" [(ngModel)]="newInvites"
+           name="invites" placeholder="@user:server, @other:server"
+           aria-describedby="create-invites-help" />
     <p id="create-invites-help" class="field-help" data-testid="create-invites-help">
       Optionally invite people right away: enter their Matrix ids (like
       <code>@user:server</code>) separated by commas. Leave empty to invite no one yet.

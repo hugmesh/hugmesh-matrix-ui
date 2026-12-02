@@ -1,4 +1,3 @@
-import { MeshUserPickerComponent } from './mesh-user-picker.component';
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -23,7 +22,7 @@ import { mountRoute } from './mount-route';
 @Component({
   selector: 'hug-moderation-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, RoleActionsComponent, MeshUserPickerComponent],
+  imports: [CommonModule, FormsModule, RouterLink, RoleActionsComponent],
   templateUrl: './moderation-panel.component.html',
   styleUrl: './moderation-panel.component.scss',
 })
