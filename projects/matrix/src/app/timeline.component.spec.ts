@@ -503,4 +503,46 @@ describe('TimelineComponent', () => {
       expect(fixture.nativeElement.querySelector('[data-testid="read-receipts-$e2"]')).toBeNull();
     });
   });
+  describe('threads', () => {
+    const root = () => msg({ eventId: '$root', originServerTs: 1000, content: { msgtype: 'm.text', body: 'ROOT' }, body: 'ROOT' } as Partial<TimelineEvent>);
+    const reply = (id: string, ts: number) =>
+      msg({ eventId: id, originServerTs: ts, threadRootId: '$root', content: { msgtype: 'm.text', body: 'R-' + id }, body: 'R-' + id } as Partial<TimelineEvent>);
+    const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const chip = () => fixture.nativeElement.querySelector('[data-testid="thread-summary-$root"]') as HTMLElement | null;
+
+    it('keeps thread replies out of the main log and shows a chip on the root', async () => {
+      await withEvents([root(), reply('$t1', 2000)]);
+      expect(text()).toContain('ROOT');
+      expect(text()).not.toContain('R-$t1');
+      expect(chip()).not.toBeNull();
+      expect(chip()!.textContent).toContain('1 reply');
+      expect(chip()!.textContent).toContain('View thread');
+    });
+
+    it('counts several replies and pluralises', async () => {
+      await withEvents([root(), reply('$t1', 2000), reply('$t2', 3000)]);
+      expect(chip()!.textContent).toContain('2 replies');
+      expect(chip()!.getAttribute('aria-label')).toBe('Open the thread: 2 replies');
+    });
+
+    it('still shows a thread reply whose root is outside the loaded window', async () => {
+      await withEvents([reply('$t1', 2000)]);
+      expect(text()).toContain('R-$t1');
+    });
+
+    it('shows no chip for a message without a thread', async () => {
+      await withEvents([root()]);
+      expect(chip()).toBeNull();
+    });
+
+    it('keeps the server-side count when the live copy replaces the paged copy', async () => {
+      const paged = root();
+      paged.threadReplyCount = 5;
+      (TestBed.inject(MatrixService) as unknown as MatrixServiceStub).messages.and.resolveTo({ events: [paged], start: '', end: '' });
+      component.roomId = '!r:test';
+      await component.ngOnChanges({ roomId: { currentValue: '!r:test', previousValue: '', firstChange: true, isFirstChange: () => true } });
+      await withEvents([root()]);
+      expect(chip()!.textContent).toContain('5 replies');
+    });
+  });
 });

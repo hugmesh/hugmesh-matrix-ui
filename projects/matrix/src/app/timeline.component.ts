@@ -11,6 +11,8 @@ import { mountRoute } from './mount-route';
 interface TimelineRow {
   event: TimelineEvent;
   dayLabel?: string;
+  /** Replies in the thread this message roots (0 when it roots none). */
+  threadReplies: number;
 }
 
 /** One member's "seen by" indicator on a message row — the resolved presentation
@@ -77,6 +79,8 @@ export class TimelineComponent implements OnChanges {
    *  "you may not read this room" are never conflated. */
   readonly loadDenied = signal(false);
 
+  /** Event ids whose reactions/thread replies were already fetched (live path). */
+  private readonly aggregated = new Set<string>();
   imageUrls: Record<string, string> = {};
   fileUrls: Record<string, string> = {};
 
@@ -89,15 +93,35 @@ export class TimelineComponent implements OnChanges {
   readonly rows = computed<TimelineRow[]>(() => {
     const map = new Map<string, TimelineEvent>();
     for (const e of this.loaded()) map.set(e.eventId, e);
-    for (const e of this.live()) map.set(e.eventId, e);
+    for (const e of this.live()) {
+      // A live (sync) copy of an event we already paged in must not throw away
+      // what aggregateReactions() learned about it (reaction pills, thread count);
+      // the sync copy never carries them, so the thread chip vanished.
+      const prev = map.get(e.eventId);
+      if (prev && prev !== e) {
+        e.reactions ??= prev.reactions;
+        e.threadReplyCount ??= prev.threadReplyCount;
+      }
+      map.set(e.eventId, e);
+    }
     const merged = [...map.values()]
       .filter((e) => e.type === 'm.room.message' || e.type === 'm.sticker')
       .sort((a, b) => a.originServerTs - b.originServerTs);
+    // Replies per thread root, counted from what is on screen (never lower than
+    // the server-side aggregate, which also counts replies outside this window).
+    const local = new Map<string, number>();
+    for (const e of merged) {
+      if (e.threadRootId) local.set(e.threadRootId, (local.get(e.threadRootId) ?? 0) + 1);
+    }
     const out: TimelineRow[] = [];
     let lastDay = '';
     for (const e of merged) {
+      // A thread reply lives in its thread, not in the main log (as in Element).
+      // Only when its root is present: otherwise hiding it would lose the message.
+      if (e.threadRootId && map.has(e.threadRootId)) continue;
       const day = new Date(e.originServerTs).toDateString();
-      const row: TimelineRow = { event: e };
+      const threadReplies = Math.max(e.threadReplyCount ?? 0, local.get(e.eventId) ?? 0);
+      const row: TimelineRow = { event: e, threadReplies };
       if (day !== lastDay) { row.dayLabel = day; lastDay = day; }
       out.push(row);
     }
@@ -168,6 +192,11 @@ export class TimelineComponent implements OnChanges {
     if (changes['liveEvents'] && this.liveEvents) {
       this.live.set(this.liveEvents);
       await this.hydrateMedia(this.liveEvents);
+      // Live events arrive without reaction/thread aggregates; fetch them for the
+      // ones we have not aggregated yet (so a thread chip appears without a reload).
+      const fresh = this.liveEvents.filter((e) => !this.aggregated.has(e.eventId) && e.reactions === undefined);
+      fresh.forEach((e) => this.aggregated.add(e.eventId));
+      if (fresh.length) await this.aggregateReactions(fresh);
     }
     if (changes['receipts']) this.receiptMap.set(this.receipts ?? {});
     if (changes['members']) this.memberList.set(this.members ?? []);
@@ -214,6 +243,7 @@ export class TimelineComponent implements OnChanges {
   private async aggregateReactions(events: TimelineEvent[]): Promise<void> {
     await Promise.all(events.map(async (e) => {
       if (e.type !== 'm.room.message') return;
+      this.aggregated.add(e.eventId);
       try {
         const annotations = await this.matrix.getRelations(this.roomId, e.eventId, 'm.annotation');
         const byKey = new Map<string, Reaction>();
