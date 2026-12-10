@@ -65,11 +65,10 @@
              class="file" [href]="fsrc" target="_blank" rel="noopener"
              [attr.aria-label]="'Download file ' + row.event.body">{{ row.event.body }}</a>
 
-          <a *ngIf="row.threadReplies > 0"
+          <a *ngIf="row.event.threadReplyCount"
              [routerLink]="['rooms', roomId, 'thread', row.event.eventId]" [relativeTo]="mount"
-             class="thread-summary" [attr.data-testid]="'thread-summary-' + row.event.eventId"
-             [attr.aria-label]="'Open the thread: ' + row.threadReplies + (row.threadReplies === 1 ? ' reply' : ' replies')">
-            <span aria-hidden="true">🧵</span> {{ row.threadReplies }} {{ row.threadReplies === 1 ? 'reply' : 'replies' }} &middot; View thread
+             class="thread-summary" [attr.data-testid]="'thread-summary-' + row.event.eventId">
+            {{ row.event.threadReplyCount }} replies in thread
           </a>
 
           <div class="reactions" *ngIf="row.event.reactions?.length">
