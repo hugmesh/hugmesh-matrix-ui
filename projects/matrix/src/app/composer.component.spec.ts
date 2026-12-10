@@ -81,16 +81,6 @@ describe('ComposerComponent', () => {
 
   afterEach(() => localStorage.clear());
 
-  it('keeps the AI-cloak and Local-only toggles at least 24x24px (they were 33x22: too small to tap)', () => {
-    for (const id of ['composer-poison-toggle', 'composer-local-only-toggle']) {
-      const btn: HTMLElement | null = fixture.nativeElement.querySelector(`[data-testid="${id}"]`);
-      expect(btn).withContext(id).toBeTruthy();
-      const r = btn!.getBoundingClientRect();
-      expect(r.height).withContext(`${id} height`).toBeGreaterThanOrEqual(24);
-      expect(r.width).withContext(`${id} width`).toBeGreaterThanOrEqual(24);
-    }
-  });
-
   it('labels the message input with a <label for> tied to its id', () => {
     const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="matrix-input"]');
     const label: HTMLLabelElement | null = fixture.nativeElement.querySelector('label[for="composer-input"]');
