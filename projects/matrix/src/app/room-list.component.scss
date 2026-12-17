@@ -28,16 +28,3 @@ h4{margin:6px 0 2px;font-size:12px;color:t.$text-muted;text-transform:uppercase}
 .invite{display:flex;align-items:center;gap:6px;padding:4px;border-radius:6px;flex-wrap:wrap}
 .invite .inviter{font-size:11px;color:t.$text-muted;flex-basis:100%}
 .invite button{font-size:11px}
-
-// Form controls in the create-room / start-chat dialogs: 24px at least (the select was 21px), 44px on a narrow or touch screen.
-.dialog select,
-.dialog input {
-  min-block-size: 24px;
-}
-@media (max-width: t.$bp-md), (pointer: coarse) {
-  .dialog select,
-  .dialog input,
-  .dialog button {
-    min-block-size: 44px;
-  }
-}
