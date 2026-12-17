@@ -1,3 +1,4 @@
+import { FitInViewportDirective } from './fit-in-viewport.directive';
 import { Component, ElementRef, Input, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -39,7 +40,7 @@ import { displayLabel, isMxid } from './display-label';
 @Component({
   selector: 'hug-role-actions',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, FitInViewportDirective],
   templateUrl: './role-actions.component.html',
   styleUrl: './role-actions.component.scss',
 })
