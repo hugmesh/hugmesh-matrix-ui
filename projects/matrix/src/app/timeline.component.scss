@@ -41,8 +41,7 @@
 .reactions{display:flex;gap:4px;flex-wrap:wrap}
 .pill{font-size:12px;border:1px solid #ccc;border-radius:12px;background:#f4f4f4;cursor:pointer;padding:0 6px}
 .pill.mine{background:#d8e8ff;border-color:#7aa7ff}
-.thread-summary{display:inline-block;margin-top:4px;padding:2px 8px;font-size:12px;color:#3a6df0;border:1px solid currentColor;border-radius:12px;text-decoration:none}
-.thread-summary:hover,.thread-summary:focus-visible{background:rgba(58,109,240,.12)}
+.thread-summary{font-size:12px;color:#3a6df0}
 /* PER-MESSAGE ACTIONS — space RESERVED in every state, revealed by paint only.
  *
  * WHY: the previous rule paired `.actions{display:none}` with
