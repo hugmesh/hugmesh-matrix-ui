@@ -13,7 +13,7 @@
   </button>
 
   @if (open()) {
-  <div class="role-actions-menu" [class.inline]="inline" data-testid="role-actions-menu" role="group"
+  <div class="role-actions-menu" hugFitInViewport [class.inline]="inline" data-testid="role-actions-menu" role="group"
        [attr.aria-label]="'Actions for ' + (targetLabel() || 'this user')">
 
     <!-- async result live regions: success = status, error = alert -->

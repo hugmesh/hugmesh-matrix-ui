@@ -3,11 +3,11 @@
     <button type="button" data-testid="btn-create-room"
             [attr.aria-expanded]="showCreate()" aria-label="Create a new room"
             aria-describedby="rl-create-help"
-            (click)="showCreate.set(!showCreate())">+ Room</button>
+            (click)="toggleCreate()">+ Room</button>
     <button type="button" data-testid="btn-start-dm"
             [attr.aria-expanded]="showDm()" aria-label="Start a direct message"
             aria-describedby="rl-dm-help"
-            (click)="showDm.set(!showDm())">+ DM</button>
+            (click)="toggleDm()">+ DM</button>
   </div>
   <p id="rl-create-help" class="section-help" data-testid="rl-create-help">
     Opens a form to create a new group room you own. Use a direct message instead to talk one-to-one.
