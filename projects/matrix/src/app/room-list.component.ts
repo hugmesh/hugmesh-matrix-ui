@@ -1,5 +1,5 @@
 import { MeshUserPickerComponent } from './mesh-user-picker.component';
-import { Component, ElementRef, EventEmitter, Input, OnInit, Output, computed, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -27,7 +27,6 @@ export class RoomListComponent implements OnInit {
   private readonly matrix = inject(MatrixService);
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** Optionally fed by the host shell so the list reuses the sync data. */
   @Input() rooms = signal<MatrixRoom[]>([]);
@@ -37,29 +36,6 @@ export class RoomListComponent implements OnInit {
 
   readonly showCreate = signal(false);
   readonly showDm = signal(false);
-
-  /** "+ Room": open or close the form, and bring a newly opened form into view with focus on its
-   *  first field. The form renders below the help text inside a scrolling column, so before this a
-   *  click looked like it did nothing (the form was below the fold, most visibly on a phone). */
-  toggleCreate(): void {
-    this.showCreate.set(!this.showCreate());
-    if (this.showCreate()) this.revealForm('[data-testid="dialog-create-room"]');
-  }
-
-  /** "+ DM": same, for the start-a-direct-message form. */
-  toggleDm(): void {
-    this.showDm.set(!this.showDm());
-    if (this.showDm()) this.revealForm('form[aria-label="Start direct message"]');
-  }
-
-  private revealForm(selector: string): void {
-    setTimeout(() => {
-      const form = this.host.nativeElement.querySelector<HTMLElement>(selector);
-      if (!form) return;
-      form.scrollIntoView({ block: 'nearest' });
-      form.querySelector<HTMLElement>('input,select,textarea')?.focus({ preventScroll: true });
-    }, 0);
-  }
   /** Flips true once Create is submitted so the required-name error + aria-invalid
    *  only show after an attempt, not on first render (WCAG 3.3.1). */
   readonly submittedCreate = signal(false);

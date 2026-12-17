@@ -144,33 +144,6 @@ describe('RoomListComponent', () => {
     });
   });
 
-  it('brings a newly opened create form into view and focuses its first field', async () => {
-    document.body.appendChild(fixture.nativeElement);   // focus only works on an attached element
-    fixture.nativeElement.querySelector('[data-testid="btn-create-room"]').click();
-    fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 20));
-    const first = fixture.nativeElement.querySelector('[data-testid="dialog-create-room"] input');
-    expect(document.activeElement).toBe(first);
-    const r = first.getBoundingClientRect();
-    expect(r.top).toBeGreaterThanOrEqual(0);
-    expect(r.bottom).toBeLessThanOrEqual(window.innerHeight);
-    fixture.nativeElement.remove();
-  });
-
-  it('does the same for the direct-message form, and not when it is closed again', async () => {
-    document.body.appendChild(fixture.nativeElement);
-    const btn = fixture.nativeElement.querySelector('[data-testid="btn-start-dm"]');
-    btn.click();
-    fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 20));
-    const dm = fixture.nativeElement.querySelector('form[aria-label="Start direct message"]');
-    expect(dm.contains(document.activeElement)).toBeTrue();
-    btn.click();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('form[aria-label="Start direct message"]')).toBeNull();
-    fixture.nativeElement.remove();
-  });
-
   it('reflects the create/DM toggles via aria-expanded', () => {
     const createBtn = fixture.nativeElement.querySelector('[data-testid="btn-create-room"]');
     expect(createBtn.getAttribute('aria-expanded')).toBe('false');
