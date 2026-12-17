@@ -11,8 +11,8 @@
 
   <div class="target-row" *ngIf="session.isUser()">
     <label for="mod-panel-target">User to act on</label>
-    <hug-mesh-user-picker inputId="mod-panel-target" testId="mod-panel-target" [(ngModel)]="target"
-                          placeholder="@user:server" describedBy="mod-panel-target-help" />
+    <input id="mod-panel-target" data-testid="mod-panel-target" [(ngModel)]="target"
+           placeholder="@user:server" aria-describedby="mod-panel-target-help" />
     <p id="mod-panel-target-help" class="field-help" data-testid="mod-panel-target-help">
       The full Matrix id of the person the actions below should apply to, e.g.
       <code>&#64;user:server</code>.
