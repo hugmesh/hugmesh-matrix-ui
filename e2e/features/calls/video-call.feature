@@ -12,8 +12,8 @@ Feature: Matrix WebRTC video call — idle-state controls and the ringing handsh
   # the client-side gating + the honest "host/LAN-only until a TURN relay" note
   # (callHelp getter), all of which are pure client state.
   Scenario: the call view renders its idle state with gated controls and the LAN-only capability note
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the call view
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the call view
     Then the call view shows the idle state
     And the hang-up control is disabled while no call is in progress
     And the call help surfaces the LAN-only capability note
@@ -27,13 +27,13 @@ Feature: Matrix WebRTC video call — idle-state controls and the ringing handsh
   # host/LAN ICE candidates.
   @cluster
   Scenario: a placed call rings the other member and both sides connect
-    Given "user-alice" has a seeded session in their own context
-    And "user-bob" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-bob" has joined the shared public room in their context
-    When "user-alice" opens the call view on the shared public room in their context
-    And "user-alice" starts a call in their context
-    And "user-bob" opens the call view on the shared public room in their context
-    Then "user-bob" sees the call ringing in their context within 30 seconds
-    When "user-bob" joins the ringing call in their context
-    Then "user-alice" and "user-bob" both reach the connected call state within 60 seconds
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-matrix-2" has joined the shared public room in their context
+    When "e2e-matrix" opens the call view on the shared public room in their context
+    And "e2e-matrix" starts a call in their context
+    And "e2e-matrix-2" opens the call view on the shared public room in their context
+    Then "e2e-matrix-2" sees the call ringing in their context within 30 seconds
+    When "e2e-matrix-2" joins the ringing call in their context
+    Then "e2e-matrix" and "e2e-matrix-2" both reach the connected call state within 60 seconds

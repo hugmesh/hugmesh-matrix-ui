@@ -98,11 +98,11 @@ Feature: Granting ROLE_MATRIX unlocks the Matrix surface; revoking it locks it a
   of two different users
 
   Scenario: the same target user is denied, then allowed, then denied again as ROLE_MATRIX is granted and revoked
-    Given "admin-adam" has a seeded session in their own context
+    Given "e2e-matrix-admin" has a seeded session in their own context
     Then "e2e-matrix-unlock-victim" is denied the gated Matrix surface before any grant
-    When "admin-adam" grants the "ROLE_MATRIX" role to "e2e-matrix-unlock-victim" via the admin BFF
+    When "e2e-matrix-admin" grants the "ROLE_MATRIX" role to "e2e-matrix-unlock-victim" via the admin BFF
     Then the role response reports "granted" role "ROLE_MATRIX" for "e2e-matrix-unlock-victim"
     And "e2e-matrix-unlock-victim" is allowed the gated Matrix surface after the grant
-    When "admin-adam" revokes the "ROLE_MATRIX" role from "e2e-matrix-unlock-victim" via the admin BFF
+    When "e2e-matrix-admin" revokes the "ROLE_MATRIX" role from "e2e-matrix-unlock-victim" via the admin BFF
     Then the role response reports "revoked" role "ROLE_MATRIX" for "e2e-matrix-unlock-victim"
     And "e2e-matrix-unlock-victim" is denied the gated Matrix surface after the revoke

@@ -22,33 +22,33 @@ Feature: Emoji reactions are delivered to every room member with an accurate agg
   # (aria-pressed=true), another member's reads as not-theirs
   # (aria-pressed=false) — the per-viewer ownership the toggle-off relies on.
   Scenario: a member's reaction reaches every room member with correct per-viewer ownership
-    Given "user-alice" has a seeded session in their own context
-    And "user-bob" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-bob" has joined the shared public room in their context
-    When "user-alice" sends a unique message "reaction-target" in the shared public room
-    And the message "reaction-target" appears in "user-bob" timeline within 30 seconds
-    And "user-alice" reacts to the message "reaction-target" with "👍"
-    Then "user-alice" sees the "👍" reaction on the message "reaction-target" with count 1 within 30 seconds
-    And "user-alice" sees the "👍" reaction on the message "reaction-target" marked as their own
-    And "user-bob" sees the "👍" reaction on the message "reaction-target" with count 1 within 30 seconds
-    And "user-bob" sees the "👍" reaction on the message "reaction-target" not marked as their own
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-matrix-2" has joined the shared public room in their context
+    When "e2e-matrix" sends a unique message "reaction-target" in the shared public room
+    And the message "reaction-target" appears in "e2e-matrix-2" timeline within 30 seconds
+    And "e2e-matrix" reacts to the message "reaction-target" with "👍"
+    Then "e2e-matrix" sees the "👍" reaction on the message "reaction-target" with count 1 within 30 seconds
+    And "e2e-matrix" sees the "👍" reaction on the message "reaction-target" marked as their own
+    And "e2e-matrix-2" sees the "👍" reaction on the message "reaction-target" with count 1 within 30 seconds
+    And "e2e-matrix-2" sees the "👍" reaction on the message "reaction-target" not marked as their own
 
   # AGGREGATION + REMOVE: two members react with the SAME key and the count
   # aggregates to 2 for a member's fetch; when one reactor removes theirs, the
   # count drops to exactly 1 for every member (the remaining reactor's stays) —
   # the redact half of the toggle, proven cross-user with a fresh server fetch.
   Scenario: reactions from two members aggregate, and removing one drops the count for everyone
-    Given "user-alice" has a seeded session in their own context
-    And "user-bob" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-bob" has joined the shared public room in their context
-    When "user-alice" sends a unique message "reaction-tally" in the shared public room
-    And the message "reaction-tally" appears in "user-bob" timeline within 30 seconds
-    And "user-alice" reacts to the message "reaction-tally" with "👍"
-    And "user-bob" reacts to the message "reaction-tally" with "👍"
-    Then "user-alice" sees the "👍" reaction on the message "reaction-tally" with count 2 within 30 seconds
-    When "user-alice" removes their "👍" reaction on the message "reaction-tally"
-    Then "user-alice" sees the "👍" reaction on the message "reaction-tally" with count 1 within 30 seconds
-    And "user-alice" sees the "👍" reaction on the message "reaction-tally" not marked as their own
-    And "user-bob" sees the "👍" reaction on the message "reaction-tally" with count 1 within 30 seconds
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-matrix-2" has joined the shared public room in their context
+    When "e2e-matrix" sends a unique message "reaction-tally" in the shared public room
+    And the message "reaction-tally" appears in "e2e-matrix-2" timeline within 30 seconds
+    And "e2e-matrix" reacts to the message "reaction-tally" with "👍"
+    And "e2e-matrix-2" reacts to the message "reaction-tally" with "👍"
+    Then "e2e-matrix" sees the "👍" reaction on the message "reaction-tally" with count 2 within 30 seconds
+    When "e2e-matrix" removes their "👍" reaction on the message "reaction-tally"
+    Then "e2e-matrix" sees the "👍" reaction on the message "reaction-tally" with count 1 within 30 seconds
+    And "e2e-matrix" sees the "👍" reaction on the message "reaction-tally" not marked as their own
+    And "e2e-matrix-2" sees the "👍" reaction on the message "reaction-tally" with count 1 within 30 seconds

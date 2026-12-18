@@ -10,33 +10,33 @@ Feature: VN call & room view on phone/tablet viewports
   # scenarios), and the room header renders offline with the room id fallback.
 
   Scenario: the VN call screen letterboxes and stays touch-usable on a phone
-    Given "user-alice" has a seeded session
+    Given "e2e-matrix" has a seeded session
     And the viewport is a 360x740 phone
-    When "user-alice" opens the VN voice call view
+    When "e2e-matrix" opens the VN voice call view
     Then the page has no horizontal scrolling
     And the VN stage letterboxes inside the viewport
     And the call controls meet the 44px touch target minimum
-    When "user-alice" opens the scene tools
+    When "e2e-matrix" opens the scene tools
     Then the page has no horizontal scrolling
     And the scene tools panel scrolls internally
 
   Scenario: the VN call screen letterboxes on a portrait tablet
-    Given "user-alice" has a seeded session
+    Given "e2e-matrix" has a seeded session
     And the viewport is a 768x1024 tablet
-    When "user-alice" opens the VN voice call view
+    When "e2e-matrix" opens the VN voice call view
     Then the page has no horizontal scrolling
     And the VN stage letterboxes inside the viewport
 
   Scenario: the VN call screen letterboxes on a landscape tablet
-    Given "user-alice" has a seeded session
+    Given "e2e-matrix" has a seeded session
     And the viewport is a 1024x768 tablet
-    When "user-alice" opens the VN voice call view
+    When "e2e-matrix" opens the VN voice call view
     Then the page has no horizontal scrolling
     And the VN stage letterboxes inside the viewport
 
   Scenario: the room view header (call entries included) stays touch-usable on a phone
-    Given "user-alice" has a seeded session
+    Given "e2e-matrix" has a seeded session
     And the viewport is a 360x740 phone
-    When "user-alice" opens the shared public room by route
+    When "e2e-matrix" opens the shared public room by route
     Then the page has no horizontal scrolling
     And the room header call entries meet the 44px touch target minimum

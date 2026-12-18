@@ -10,9 +10,9 @@ Feature: Room creation — required-name validation and public-preset semantics
   # return;`). No homeserver call happens before the name is checked, so this
   # scenario runs OFFLINE (no @cluster) exactly like role-tiers/domainlock.
   Scenario: submitting the create-room form with no name is rejected before any request is sent
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the create-room dialog
-    And "user-alice" submits the create-room form without a name
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the create-room dialog
+    And "e2e-matrix" submits the create-room form without a name
     Then a required-name validation error is shown
 
   # ALLOW: a room created with the "Public" preset can be joined by a DIFFERENT
@@ -20,8 +20,8 @@ Feature: Room creation — required-name validation and public-preset semantics
   # the OTHER preset already lives in messaging/rooms-membership.feature).
   @cluster
   Scenario: a public room is joinable by another user without an invite
-    Given "user-alice" has a seeded session in their own context
-    And "user-alice" creates a public room in their context
-    And "user-bob" has a seeded session in their own context
-    When "user-bob" joins the created public room by id in their context
-    Then the created public room is listed for "user-bob"
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix" creates a public room in their context
+    And "e2e-matrix-2" has a seeded session in their own context
+    When "e2e-matrix-2" joins the created public room by id in their context
+    Then the created public room is listed for "e2e-matrix-2"

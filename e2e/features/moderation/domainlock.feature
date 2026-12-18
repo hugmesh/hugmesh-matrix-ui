@@ -20,17 +20,17 @@ Feature: Matrix domain-lock greys out federation targets, keeps local usable
   So I cannot reach a cross-domain / federation target the homeserver forbids
 
   Scenario: a domain-locked session carries the matrix_domainlocked marker
-    Given "user-dana-locked" has a seeded session
+    Given "e2e-matrix-domainlocked" has a seeded session
     Then the persisted roles include "matrix_domainlocked"
     And the persisted roles include "user"
 
   Scenario: a non-locked user does NOT carry the domain-lock marker
-    Given "user-alice" has a seeded session
+    Given "e2e-matrix" has a seeded session
     Then the persisted roles do not include "matrix_domainlocked"
 
   @cluster
   Scenario: domain-locked user's cross-domain join is explicitly rejected with why-helptext
-    Given "user-dana-locked" has a seeded session
-    When "user-dana-locked" opens the room list
+    Given "e2e-matrix-domainlocked" has a seeded session
+    When "e2e-matrix-domainlocked" opens the room list
     Then the join-by-alias help text explains local-only restriction
     And entering a cross-domain alias is rejected as a federation target

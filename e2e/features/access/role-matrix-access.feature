@@ -21,27 +21,27 @@ Feature: ROLE_MATRIX access gate — registered users in, role-absent denied
   So a user without the ROLE_MATRIX platform role can never act
 
   Scenario: a registered USER reaches the moderation surface (ALLOW)
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the moderation panel
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the moderation panel
     Then the moderation panel renders
     And the USER moderation tier is visible
     And the signed-out prompt is not shown
 
   Scenario: a role-absent / banned visitor is DENIED the moderation tiers
-    Given "banned-eve" has a seeded session
-    When "banned-eve" opens the moderation panel
+    Given "e2e-banned" has a seeded session
+    When "e2e-banned" opens the moderation panel
     Then the moderation panel renders
     And the signed-out prompt is shown
     And no moderation action tier is visible
 
   Scenario: the seeded USER session carries the user role and no elevated role
-    Given "user-alice" has a seeded session
+    Given "e2e-matrix" has a seeded session
     Then the persisted roles include "user"
     And the persisted roles do not include "mod"
     And the persisted roles do not include "admin"
 
   Scenario: the moderation surface exposes the accessible skip-link and main landmark
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the moderation panel
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the moderation panel
     Then the page exposes a skip-to-main-content link
     And the moderation panel has an accessible heading

@@ -532,10 +532,10 @@ Given(
     // The mod-ui verb: DELETE /bff/mod/domain-lock/ROLE_MATRIX_DOMAINLOCKED/{user}
     // issued AS the moderator. Auth is the HttpOnly `bff_` session cookie —
     // `page.request` shares the page's browser-context cookie jar, so it rides
-    // along automatically when mod-mallory's context holds a real cookie (a
+    // along automatically when e2e-matrix-mod's context holds a real cookie (a
     // live `login()` round trip). The endpoint returns the HONEST 202
     // pending-reconcile envelope (state, never a fake sync OK).
-    const modPage = pageFor('mod-mallory');
+    const modPage = pageFor('e2e-matrix-mod');
     const locked = user(username) as SeedUser;
     // AUTH PREMISE (live runs): the seed helper only writes non-secret
     // metadata (roles.ts sessionFor) — it carries NO cookie. A cluster run

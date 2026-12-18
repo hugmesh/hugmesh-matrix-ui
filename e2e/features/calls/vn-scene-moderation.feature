@@ -25,8 +25,8 @@ Feature: The shared VN scene defends itself against a hostile or seizing driver
   # fetched several times, and a LEGITIMATE scene served afterwards does land,
   # proving the poll path was live the whole time.
   Scenario: a below-power-level member's scene is ignored and the last good scene is kept
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the VN call view on a room staged by a moderator
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the VN call view on a room staged by a moderator
     Then the stage shows the moderator's scene "vn_scene_cafe"
     When a below-power-level member overwrites the room's scene with "vn_scene_starship"
     And the call view has re-read the room state 3 more times
@@ -44,8 +44,8 @@ Feature: The shared VN scene defends itself against a hostile or seizing driver
   # limiter they would equal the number served, which is what a mutation run of
   # this scenario confirms.
   Scenario: a seizing driver's rapid flips are coalesced by the stage
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the VN call view on a room whose moderator flips the scene every poll
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the VN call view on a room whose moderator flips the scene every poll
     And the call view has re-read the room state 10 more times
     Then the stage applied strictly fewer scenes than the room served
     And the stage is still showing one of the served scenes

@@ -54,7 +54,7 @@ export const SEED_USERS: SeedUser[] = [
   // USER tier — a fully-registered plain member of tenant-a. Has ROLE_MATRIX
   // access; sees only the USER moderation tier.
   {
-    username: 'user-alice',
+    username: 'e2e-matrix',
     label: 'alice@tenant-a.test',
     provider: 'google',
     roles: ['user'],
@@ -65,7 +65,7 @@ export const SEED_USERS: SeedUser[] = [
   // A second USER on the SAME tenant — used by the multiuser-situational
   // scenarios (one acts, the other observes the same-tier surface).
   {
-    username: 'user-bob',
+    username: 'e2e-matrix-2',
     label: 'bob@tenant-a.test',
     provider: 'discord',
     roles: ['user'],
@@ -75,7 +75,7 @@ export const SEED_USERS: SeedUser[] = [
   },
   // A USER on a DIFFERENT tenant — the cross-user isolation counterpart.
   {
-    username: 'user-carol',
+    username: 'e2e-tenant2-matrix',
     label: 'carol@tenant-b.test',
     provider: 'google',
     roles: ['user'],
@@ -85,7 +85,7 @@ export const SEED_USERS: SeedUser[] = [
   },
   // MOD tier — `mod` role unlocks the server-wide block + queue triage.
   {
-    username: 'mod-mallory',
+    username: 'e2e-matrix-mod',
     label: 'mallory@tenant-a.test',
     provider: 'google',
     roles: ['user', 'mod'],
@@ -95,7 +95,7 @@ export const SEED_USERS: SeedUser[] = [
   },
   // ADMIN tier — `admin` role; additively also a mod (isMod ⊇ isAdmin).
   {
-    username: 'admin-adam',
+    username: 'e2e-matrix-admin',
     label: 'adam@tenant-a.test',
     provider: 'google',
     roles: ['user', 'admin'],
@@ -109,7 +109,7 @@ export const SEED_USERS: SeedUser[] = [
   // exposes isUser/isMod/isAdmin only, so the superadmin FOLDS INTO the admin
   // tier — the role-tiers scenario asserts that explicitly.
   {
-    username: 'superadmin-sam',
+    username: 'e2e-matrix-superadmin',
     label: 'sam@tenant-a.test',
     provider: 'google',
     roles: ['user', 'admin', 'superadmin'],
@@ -120,7 +120,7 @@ export const SEED_USERS: SeedUser[] = [
   // DOMAIN-LOCKED USER — carries the additive `matrix_domainlocked` marker:
   // local interaction usable, federation/cross-domain targets greyed-out.
   {
-    username: 'user-dana-locked',
+    username: 'e2e-matrix-domainlocked',
     label: 'dana@tenant-a.test',
     provider: 'google',
     roles: ['user', 'matrix_domainlocked'],
@@ -133,7 +133,7 @@ export const SEED_USERS: SeedUser[] = [
   // DENIES the Matrix surface and the moderation panel shows only the
   // signed-out prompt. Models the "platform-role ROLE_MATRIX absent" case.
   {
-    username: 'banned-eve',
+    username: 'e2e-banned',
     label: 'eve@tenant-a.test',
     provider: 'google',
     roles: [],

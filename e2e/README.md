@@ -299,9 +299,9 @@ Google Chrome, add `channel: 'chrome'` to that project locally.
 ## Seed users
 
 See `tests/helpers/roles.ts`. Sessions are seeded straight into the `hug.session`
-localStorage key (the exact shape `SessionService.set()` writes): `user-alice` and
-`user-bob` (tenant-a users), `user-carol` (tenant-b), `mod-mallory`, `admin-adam`,
-`superadmin-sam`, `user-dana-locked` (domain-locked), `banned-eve` (role-absent).
+localStorage key (the exact shape `SessionService.set()` writes): `e2e-matrix` and
+`e2e-matrix-2` (tenant-a users), `e2e-tenant2-matrix` (tenant-b), `e2e-matrix-mod`, `e2e-matrix-admin`,
+`e2e-matrix-superadmin`, `e2e-matrix-domainlocked` (domain-locked), `e2e-banned` (role-absent).
 Cluster scenarios resolve personas' Matrix ids with `matrixIdFor()`
 (`@<username>:<tenant>`, overridable per persona with `E2E_MATRIX_ID_<USERNAME>`,
 hyphens becoming underscores and the name upper-cased, e.g.

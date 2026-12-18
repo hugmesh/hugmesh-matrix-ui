@@ -25,8 +25,8 @@ Feature: Stickers render in the timeline (MSC2545 m.sticker)
   # plain-text row (the body is the image's accessible name). Reverting the
   # rows() widening makes this scenario fail — it pins the exact defect.
   Scenario: a seeded m.sticker event renders as an image, not a missing row
-    Given "user-alice" has a seeded session
-    When "user-alice" opens a seeded room whose history contains a sticker
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens a seeded room whose history contains a sticker
     Then the sticker image renders in the timeline with an accessible label
     And no duplicate plain-text row is shown for the sticker
 
@@ -35,8 +35,8 @@ Feature: Stickers render in the timeline (MSC2545 m.sticker)
   # sticker toggle (APG "close returns focus to the trigger") so a keyboard user
   # is never stranded.
   Scenario: the sticker picker shows an empty state and Escape restores focus
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the sticker picker in a seeded room with no pack
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the sticker picker in a seeded room with no pack
     Then the sticker picker shows its empty state
     And pressing Escape closes the picker and returns focus to the sticker button
 
@@ -51,9 +51,9 @@ Feature: Stickers render in the timeline (MSC2545 m.sticker)
   # the step fails loudly (no tile to click) rather than green-washing.
   @cluster
   Scenario: a sticker sent from the picker is delivered to another member's timeline
-    Given "user-alice" has a seeded session in their own context
-    And "user-bob" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-bob" has joined the shared public room in their context
-    When "user-alice" sends a sticker from her pack in the shared public room
-    Then the sticker appears in "user-bob" timeline within 30 seconds
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-matrix-2" has joined the shared public room in their context
+    When "e2e-matrix" sends a sticker from her pack in the shared public room
+    Then the sticker appears in "e2e-matrix-2" timeline within 30 seconds

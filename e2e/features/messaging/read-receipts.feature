@@ -19,8 +19,8 @@ Feature: Read receipts show which members have seen each message
   # (labelled "Read by Bob") and MUST be absent from the later one — the exact
   # "shows on N, not N+1" invariant, proven end-to-end through the rendered DOM.
   Scenario: a seeded read receipt renders on the exact message its author has read
-    Given "user-alice" has a seeded session
-    When "user-alice" opens a seeded room where "Bob" has read the earlier of two messages
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens a seeded room where "Bob" has read the earlier of two messages
     Then the read receipt for "Bob" appears on the earlier message labelled "Read by Bob"
     And the read receipt for "Bob" does not appear on the later message
 
@@ -31,10 +31,10 @@ Feature: Read receipts show which members have seen each message
   # author's-own receipt is never shown, so a match can only be bob's.
   @cluster
   Scenario: a member's read receipt is delivered to the message author's timeline
-    Given "user-alice" has a seeded session in their own context
-    And "user-bob" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-bob" has joined the shared public room in their context
-    When "user-alice" sends a unique message "seen-target" in the shared public room
-    And the message "seen-target" appears in "user-bob" timeline within 30 seconds
-    Then "user-alice" sees a read receipt from "user-bob" on the message "seen-target" within 30 seconds
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-matrix-2" has joined the shared public room in their context
+    When "e2e-matrix" sends a unique message "seen-target" in the shared public room
+    And the message "seen-target" appears in "e2e-matrix-2" timeline within 30 seconds
+    Then "e2e-matrix" sees a read receipt from "e2e-matrix-2" on the message "seen-target" within 30 seconds

@@ -16,11 +16,11 @@ Feature: Power-denied kick announces the failure instead of a silent no-op
   So a member without the power to kick sees the refusal rather than a silent no-op
 
   Scenario: a plain member's kick of the room creator is announced as a failure
-    Given "user-alice" has a seeded session in their own context
-    And "user-alice" creates an invite-only room in their context
-    And "user-bob" has a seeded session in their own context
-    And "user-alice" invites "user-bob" to their new room
-    And "user-bob" joins the captured room by id in their context
-    When "user-bob" attempts to kick "user-alice" from the captured room
-    Then "user-bob" sees an announced kick failure
-    And "user-alice" is still listed as a member of the captured room
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix" creates an invite-only room in their context
+    And "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix" invites "e2e-matrix-2" to their new room
+    And "e2e-matrix-2" joins the captured room by id in their context
+    When "e2e-matrix-2" attempts to kick "e2e-matrix" from the captured room
+    Then "e2e-matrix-2" sees an announced kick failure
+    And "e2e-matrix" is still listed as a member of the captured room

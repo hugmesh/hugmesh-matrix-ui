@@ -12,9 +12,9 @@ Feature: A user's own profile changes are visible to other room members
   # profile write, using the same multi-context pageRegistry/ctxRegistry
   # pattern message-visibility.feature uses for messages.
   Scenario: a member's new display name is visible to another member of a shared room
-    Given "user-alice" has a seeded session in their own context
-    And "user-bob" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-bob" has joined the shared public room in their context
-    When "user-alice" sets a unique display name in their context
-    Then "user-bob" sees "user-alice"'s updated display name in the shared public room member list within 30 seconds
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-matrix-2" has joined the shared public room in their context
+    When "e2e-matrix" sets a unique display name in their context
+    Then "e2e-matrix-2" sees "e2e-matrix"'s updated display name in the shared public room member list within 30 seconds
