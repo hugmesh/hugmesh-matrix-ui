@@ -21,16 +21,16 @@ Feature: Additive moderation tiers gate by platform role (mod/admin)
   So defence-in-depth UI gating never offers a tier the role cannot use
 
   Scenario: USER sees only the self-actions tier (ALLOW user, DENY mod/admin)
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the moderation panel
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the moderation panel
     Then the USER moderation tier is visible
     And the MOD moderation tier is not visible
     And the ADMIN moderation tier is not visible
     And the block-or-mute control is available
 
   Scenario: MOD sees the user + mod tiers but NOT the admin tier (ALLOW mod, DENY admin)
-    Given "mod-mallory" has a seeded session
-    When "mod-mallory" opens the moderation panel
+    Given "e2e-matrix-mod" has a seeded session
+    When "e2e-matrix-mod" opens the moderation panel
     Then the USER moderation tier is visible
     And the MOD moderation tier is visible
     And the ADMIN moderation tier is not visible
@@ -38,8 +38,8 @@ Feature: Additive moderation tiers gate by platform role (mod/admin)
     And the moderation queue shows the empty-state message
 
   Scenario: ADMIN sees all three tiers, and the admin decide tier documents its real semantics
-    Given "admin-adam" has a seeded session
-    When "admin-adam" opens the moderation panel
+    Given "e2e-matrix-admin" has a seeded session
+    When "e2e-matrix-admin" opens the moderation panel
     Then the USER moderation tier is visible
     And the MOD moderation tier is visible
     And the admin decide help note explains the kill-switch override and audit trail
@@ -48,12 +48,12 @@ Feature: Additive moderation tiers gate by platform role (mod/admin)
   # RBAC SUPERADMIN > ADMIN). VERIFIED against src/app/session.service.ts: this
   # UI exposes NO distinct superadmin tier (isUser/isMod/isAdmin only — no
   # isSuperadmin accessor and no superadmin-only surface), so a superadmin must
-  # FOLD INTO the admin tier: identical rendering to admin-adam, nothing more.
+  # FOLD INTO the admin tier: identical rendering to e2e-matrix-admin, nothing more.
   Scenario: SUPERADMIN folds into the ADMIN tier (no distinct superadmin surface)
-    Given "superadmin-sam" has a seeded session
+    Given "e2e-matrix-superadmin" has a seeded session
     Then the persisted roles include "superadmin"
     And the persisted roles include "admin"
-    When "superadmin-sam" opens the moderation panel
+    When "e2e-matrix-superadmin" opens the moderation panel
     Then the USER moderation tier is visible
     And the MOD moderation tier is visible
     And the admin decide help note explains the kill-switch override and audit trail
@@ -62,11 +62,11 @@ Feature: Additive moderation tiers gate by platform role (mod/admin)
   # MULTIUSER-SITUATIONAL — two distinct roles, swapped within one scenario,
   # must each resolve their own tier from their own seeded session.
   Scenario: a USER then a MOD each resolve their own tier on the same surface
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the moderation panel
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the moderation panel
     Then the MOD moderation tier is not visible
-    When "mod-mallory" has a seeded session
-    And "mod-mallory" opens the moderation panel
+    When "e2e-matrix-mod" has a seeded session
+    And "e2e-matrix-mod" opens the moderation panel
     Then the MOD moderation tier is visible
 
   # The role-actions disclosure menu (non-inline) is the keyboard a11y surface:
@@ -74,8 +74,8 @@ Feature: Additive moderation tiers gate by platform role (mod/admin)
   # member-list usage where role-actions renders its trigger button.
   @cluster
   Scenario: role-actions disclosure restores focus to its trigger on Escape (a11y)
-    Given "mod-mallory" has a seeded session
-    When "mod-mallory" opens a room member list
-    And "mod-mallory" opens a member's moderation menu
-    And "mod-mallory" presses Escape
+    Given "e2e-matrix-mod" has a seeded session
+    When "e2e-matrix-mod" opens a room member list
+    And "e2e-matrix-mod" opens a member's moderation menu
+    And "e2e-matrix-mod" presses Escape
     Then focus returns to the moderation menu trigger

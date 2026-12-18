@@ -17,11 +17,11 @@ Feature: Pending invites surface to the invitee with Accept/Decline
   So an invite is a visible, actionable affordance — not an out-of-band room id
 
   Scenario: an invited member sees the pending invite and accepts it into visibility
-    Given "user-alice" has a seeded session in their own context
-    And "user-alice" creates an invite-only room in their context
-    And "user-alice" sends a unique message "secret" in their new room
-    And "user-bob" has a seeded session in their own context
-    And "user-alice" invites "user-bob" to their new room
-    Then the pending invite to the captured room is shown for "user-bob"
-    When "user-bob" accepts the pending invite to the captured room
-    Then the message "secret" appears in "user-bob" timeline within 30 seconds
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix" creates an invite-only room in their context
+    And "e2e-matrix" sends a unique message "secret" in their new room
+    And "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix" invites "e2e-matrix-2" to their new room
+    Then the pending invite to the captured room is shown for "e2e-matrix-2"
+    When "e2e-matrix-2" accepts the pending invite to the captured room
+    Then the message "secret" appears in "e2e-matrix-2" timeline within 30 seconds

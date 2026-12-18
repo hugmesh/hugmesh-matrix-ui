@@ -15,11 +15,11 @@ Feature: Threaded replies are visible to every room member
   # non-member's thread view would be indistinguishable from "no thread yet
   # in this room" — asserting DENY against that would be a vacuous oracle.
   Scenario: a thread reply reaches every room member, and the room's thread list picks it up
-    Given "user-alice" has a seeded session in their own context
-    And "user-bob" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-bob" has joined the shared public room in their context
-    When "user-alice" sends a unique message "thread-root" in the shared public room
-    And "user-alice" starts a thread on the message "thread-root" with reply "thread-reply"
-    Then the thread reply "thread-reply" appears in "user-bob" thread view within 30 seconds
-    And the thread is listed for "user-bob" in the shared public room
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-matrix-2" has joined the shared public room in their context
+    When "e2e-matrix" sends a unique message "thread-root" in the shared public room
+    And "e2e-matrix" starts a thread on the message "thread-root" with reply "thread-reply"
+    Then the thread reply "thread-reply" appears in "e2e-matrix-2" thread view within 30 seconds
+    And the thread is listed for "e2e-matrix-2" in the shared public room

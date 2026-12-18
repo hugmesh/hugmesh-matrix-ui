@@ -23,24 +23,24 @@ Feature: Matrix message visibility across members, non-members and visitors
   So room content never leaks past membership, sign-in or a ban
 
   Scenario: a member sees another member's message (sync-aware)
-    Given "user-alice" has a seeded session in their own context
-    And "user-bob" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-bob" has joined the shared public room in their context
-    When "user-alice" sends a unique message "hello" in the shared public room
-    Then "user-alice" sees their message "hello" echoed in their own timeline within 30 seconds
-    And the message "hello" appears in "user-bob" timeline within 30 seconds
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-matrix-2" has joined the shared public room in their context
+    When "e2e-matrix" sends a unique message "hello" in the shared public room
+    Then "e2e-matrix" sees their message "hello" echoed in their own timeline within 30 seconds
+    And the message "hello" appears in "e2e-matrix-2" timeline within 30 seconds
 
   Scenario: a non-member neither lists the room nor ever sees its message
-    Given "user-alice" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-carol" has a seeded session in their own context
-    When "user-alice" sends a unique message "members-only" in the shared public room
-    Then "user-alice" sees their message "members-only" echoed in their own timeline within 30 seconds
-    And the shared public room is listed for "user-alice"
-    But the shared public room is not listed for "user-carol"
-    When "user-carol" navigates directly to the shared public room in their context
-    Then "user-carol" is denied the room history and the message "members-only" is not shown
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-tenant2-matrix" has a seeded session in their own context
+    When "e2e-matrix" sends a unique message "members-only" in the shared public room
+    Then "e2e-matrix" sees their message "members-only" echoed in their own timeline within 30 seconds
+    And the shared public room is listed for "e2e-matrix"
+    But the shared public room is not listed for "e2e-tenant2-matrix"
+    When "e2e-tenant2-matrix" navigates directly to the shared public room in their context
+    Then "e2e-tenant2-matrix" is denied the room history and the message "members-only" is not shown
 
   # This remote is guard-free BY DESIGN — the login redirect belongs to the
   # host shell that mounts it at /social/matrix, not to this standalone
@@ -49,21 +49,21 @@ Feature: Matrix message visibility across members, non-members and visitors
   # renders, with a message that PROVABLY exists (a member sent and saw it
   # first) never shown.
   Scenario: a signed-out visitor is denied a room's history
-    Given "user-alice" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-alice" sends a unique message "for-members" in the shared public room
-    And "user-alice" sees their message "for-members" echoed in their own timeline within 30 seconds
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-matrix" sends a unique message "for-members" in the shared public room
+    And "e2e-matrix" sees their message "for-members" echoed in their own timeline within 30 seconds
     And a signed-out visitor has a fresh context
     When the signed-out visitor navigates directly to the shared public room
     Then the signed-out visitor is denied the room history and the message "for-members" is not shown
 
   Scenario: a banned sender's message is announced as rejected and never reaches a member
-    Given "user-bob" has a seeded session in their own context
-    And "user-bob" has joined the shared public room in their context
-    And "banned-eve" has a seeded session in their own context
-    When "banned-eve" attempts to send a unique message "from-banned" in the shared public room
-    Then "banned-eve" sees an announced send failure
-    When "user-alice" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-alice" sends a unique message "canary" in the shared public room
-    Then the message "from-banned" never appears in "user-bob" timeline once the canary "canary" has arrived
+    Given "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix-2" has joined the shared public room in their context
+    And "e2e-banned" has a seeded session in their own context
+    When "e2e-banned" attempts to send a unique message "from-banned" in the shared public room
+    Then "e2e-banned" sees an announced send failure
+    When "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-matrix" sends a unique message "canary" in the shared public room
+    Then the message "from-banned" never appears in "e2e-matrix-2" timeline once the canary "canary" has arrived

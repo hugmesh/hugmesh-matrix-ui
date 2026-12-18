@@ -14,38 +14,38 @@ Feature: VN scene & prop combination sweep — every scene, prop add/move/remove
   # vn-voice-call.feature.
 
   Scenario: SINGLE-AXIS SWEEP — every manifest scene is selectable and lands on the stage
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the VN voice call view
-    And "user-alice" opens the scene tools
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the VN voice call view
+    And "e2e-matrix" opens the scene tools
     Then the scene picker offers the 8 manifest scenes plus "No scene"
     And selecting each scene in turn swaps the stage background to that scene
     And selecting "No scene" leaves the stage with no background image
 
   Scenario: the scene radiogroup is a keyboard radio group (roving tabindex + arrow keys)
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the VN voice call view
-    And "user-alice" opens the scene tools
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the VN voice call view
+    And "e2e-matrix" opens the scene tools
     Then exactly one scene tile is in the tab order
     And pressing ArrowRight on the checked tile selects and focuses the next scene
     And pressing ArrowLeft wraps the selection back
 
   Scenario: props can be added, keyboard-moved, resized and removed
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the VN voice call view
-    And "user-alice" opens the scene tools
-    And "user-alice" adds the prop "vn_prop_lamp"
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the VN voice call view
+    And "e2e-matrix" opens the scene tools
+    And "e2e-matrix" adds the prop "vn_prop_lamp"
     Then the stage shows 1 placed prop
-    When "user-alice" nudges the placed prop right with the keyboard
+    When "e2e-matrix" nudges the placed prop right with the keyboard
     Then the placed prop moved right on the stage
-    When "user-alice" removes the placed prop
+    When "e2e-matrix" removes the placed prop
     Then the stage shows 0 placed props
 
   Scenario: LIMIT — the prop palette disables at the 32-prop cap and announces why
-    Given "user-alice" has a seeded session
-    When "user-alice" opens the VN voice call view
-    And "user-alice" opens the scene tools
-    And "user-alice" adds 32 props
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the VN voice call view
+    And "e2e-matrix" opens the scene tools
+    And "e2e-matrix" adds 32 props
     Then the stage shows 32 placed props
     And the prop palette is disabled with the announced cap notice
-    When "user-alice" removes the placed prop
+    When "e2e-matrix" removes the placed prop
     Then the prop palette is enabled again

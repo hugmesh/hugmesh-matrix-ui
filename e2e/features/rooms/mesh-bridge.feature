@@ -27,8 +27,8 @@ Feature: The Meshtastic LoRa-mesh bridge is visible and honest about what it can
   # must land on the bridged one and NOWHERE else — the ordinary message is
   # proven rendered first, so its lack of a badge is never a vacuous absence.
   Scenario: a radio-bridged message is badged with its node id and the ordinary one is not
-    Given "user-alice" has a seeded session
-    When "user-alice" opens a seeded room holding one radio-bridged and one ordinary message
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens a seeded room holding one radio-bridged and one ordinary message
     Then the bridged message carries the "via LoRa mesh" badge naming node "!a1b2c3d4"
     And the badge's title reports the radio signal and the authentication caution
     And the ordinary message carries no mesh badge
@@ -38,8 +38,8 @@ Feature: The Meshtastic LoRa-mesh bridge is visible and honest about what it can
   # visibility is frozen, while an ACTIVE one keeps a live visibility control —
   # both rows fed by the seeded GET /bff/user/mesh-devices.
   Scenario: my claimed radios list an active device and a flagged revoked one
-    Given "user-alice" has a seeded session
-    When "user-alice" opens user settings holding an active and a revoked mesh device
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens user settings holding an active and a revoked mesh device
     Then the active device shows its radio-reported status line and a live visibility control
     And the revoked device is flagged with the server's reason and its visibility is frozen
 
@@ -49,14 +49,14 @@ Feature: The Meshtastic LoRa-mesh bridge is visible and honest about what it can
   # right after it, which does reach the BFF — so the route was demonstrably
   # live while the malformed one sent nothing.
   Scenario: claiming, re-scoping and releasing a radio reach the mesh-device BFF
-    Given "user-alice" has a seeded session
-    When "user-alice" opens user settings holding an active and a revoked mesh device
-    And "user-alice" tries to register the node id "nothex!!"
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens user settings holding an active and a revoked mesh device
+    And "e2e-matrix" tries to register the node id "nothex!!"
     Then the mesh claim error names the 8-hex-digit rule
     And no mesh-device write has reached the BFF
-    When "user-alice" registers the node id "!A1B2C3D4"
+    When "e2e-matrix" registers the node id "!A1B2C3D4"
     Then the claim reached the BFF carrying the canonical node id "!a1b2c3d4"
-    When "user-alice" sets the active device's visibility to "friends"
+    When "e2e-matrix" sets the active device's visibility to "friends"
     Then the visibility change reached the BFF carrying "friends"
-    When "user-alice" releases the active device
+    When "e2e-matrix" releases the active device
     Then the release reached the BFF naming the active device

@@ -14,9 +14,9 @@ Feature: A member's typing state is visible to other room members in real time
   # typer's own local pacing between keystrokes uses a short wait, which is
   # not the cross-user oracle.
   Scenario: another member sees a live typing indicator while a member is actively typing
-    Given "user-alice" has a seeded session in their own context
-    And "user-bob" has a seeded session in their own context
-    And "user-alice" has joined the shared public room in their context
-    And "user-bob" has joined the shared public room in their context
-    When "user-alice" keeps typing in the shared public room for a few seconds
-    Then "user-bob" sees "user-alice" listed as typing in the shared public room within 15 seconds
+    Given "e2e-matrix" has a seeded session in their own context
+    And "e2e-matrix-2" has a seeded session in their own context
+    And "e2e-matrix" has joined the shared public room in their context
+    And "e2e-matrix-2" has joined the shared public room in their context
+    When "e2e-matrix" keeps typing in the shared public room for a few seconds
+    Then "e2e-matrix-2" sees "e2e-matrix" listed as typing in the shared public room within 15 seconds
