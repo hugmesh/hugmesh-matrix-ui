@@ -311,3 +311,7 @@ under `features/steps/`). Live runs against a REAL mod-bff must also export
 `E2E_MOD_BFF_TOKEN` (a genuine moderator `bff_` session bearer) for the domain-unlock
 verb. The seeded placeholder token is honoured only by a stack running mod-bff in its
 e2e test-auth mode.
+
+## Seeded sessions against a live gateway
+
+On a live stack, set `E2E_SEED_REAL_SESSION=1`. Each `has a seeded session` step then also signs the persona in through the gateway's `POST /bff/login`, so the page carries a real `bff_` session cookie and can load the remotes the gateway serves only to a signed-in request (hugmesh-generator#618). It reads the generator's `E2E_<NAME>_PASSWORD` for each persona (`e2e-matrix-2` reads `E2E_MATRIX_2_PASSWORD`), else `E2E_PASSWORD`. Leave it unset for the offline runs, which need no BFF.
