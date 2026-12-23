@@ -99,7 +99,7 @@ jobs:
         run: |
           node e2e/scripts/serve-spa.mjs dist/matrix/browser 8099 &
           for i in $(seq 1 30); do
-            curl -sf -o /dev/null http://127.0.0.1:8099/ && exit 0
+            node -e "fetch('http://127.0.0.1:8099/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && exit 0
             sleep 1
           done
           echo "::error::the built remote did not come up on :8099"
