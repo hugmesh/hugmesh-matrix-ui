@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { MatrixService } from '../matrix.service';
+import { EXPRESSIONS, Expression } from './expression';
 
 /** The MSC2545 account-data type B1 #89 registers an active VN sticker pack at. */
 export const USER_EMOTES_TYPE = 'im.ponies.user_emotes';
@@ -31,6 +32,27 @@ export interface PackInfo {
 export interface UserEmotesPack {
   images: Record<string, PackImage>;
   pack: PackInfo;
+}
+
+/** A character's picture per expression, as mxc:// links. */
+export type CharacterFrames = Partial<Record<Expression, string>>;
+
+/** The canonical expressions of a pack, to hand to the other side of a call. */
+export function framesOf(pack: UserEmotesPack | null): CharacterFrames {
+  return parseFrames(Object.fromEntries(
+    Object.entries(pack?.images ?? {}).map(([name, image]) => [name, image.url])));
+}
+
+/** Frames another member sent: only known expressions and well-formed mxc links. */
+export function parseFrames(raw: unknown): CharacterFrames {
+  const frames: CharacterFrames = {};
+  for (const label of EXPRESSIONS) {
+    const url = (raw as Record<string, unknown> | null)?.[label];
+    if (typeof url === 'string' && url.length <= 512 && /^mxc:\/\/[\w.:[\]-]+\/[\w-]+$/.test(url)) {
+      frames[label] = url;
+    }
+  }
+  return frames;
 }
 
 /** A cache row: the resolved pack (or null = no pack) + when it was fetched. */

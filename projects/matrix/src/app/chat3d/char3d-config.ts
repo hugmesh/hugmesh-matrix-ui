@@ -43,6 +43,18 @@ export type Char3dStyle = (typeof CHAR3D_STYLES)[number];
 export const CHAR3D_PART_SLOTS = ['tail', 'wings', 'ears', 'feature', 'accessory', 'markings', 'hair'] as const;
 export type Char3dPartSlot = (typeof CHAR3D_PART_SLOTS)[number];
 
+/** The 0..1 body sliders beyond build and height. The server writes all of them
+ *  into every character it saves, so refusing them refused the character. */
+export const CHAR3D_BODY_AXES = ['curve', 'top', 'legs', 'arms', 'limb'] as const;
+export type Char3dBodyAxis = (typeof CHAR3D_BODY_AXES)[number];
+
+/** The joints the face sliders move. The mouth rides on `jaw`. */
+export const CHAR3D_RIG_JOINTS = ['head', 'jaw', 'eye_l', 'eye_r', 'brow_l', 'brow_r', 'ear_l', 'ear_r'] as const;
+export type Char3dRigJoint = (typeof CHAR3D_RIG_JOINTS)[number];
+const RIG_OFFSET_MAX = 0.12;
+const RIG_SCALE_MIN = 0.5;
+const RIG_SCALE_MAX = 1.8;
+
 /** The material regions — 1:1 with the SVG tint-region names (menagerie:
  *  fur/accent/detail/line/iris; anime adds skin/hair). */
 export const CHAR3D_MATERIAL_REGIONS = ['fur', 'accent', 'detail', 'line', 'iris', 'skin', 'hair'] as const;
@@ -145,7 +157,7 @@ export interface Char3dConfig {
     build: number; // 0..1
     /** Height multiplier around the 1.0 default. */
     height: number; // 0.5..1.5
-  };
+  } & Partial<Record<Char3dBodyAxis, number>>; // 0..1; absent = the 0.5 middle
   head: {
     family: HeadFamily;
     variant: string;
@@ -158,7 +170,42 @@ export interface Char3dConfig {
    *  author actually set (absent = the renderer derives it — never defaulted). */
   materials: Record<Char3dMaterialRegion, string> & Partial<Record<Char3dExtendedMaterialRegion, string>>;
   style: Char3dStyle;
+  rig?: Char3dRig;
 }
+
+/** Face adjustments per joint, exactly the ones the author made. */
+export type Char3dRig = Partial<Record<Char3dRigJoint, { offset?: number[]; scale?: number[] }>>;
+
+/**
+ * The face adjustments (`Char3DConfigValidator` `rig`): a sparse map of joints to
+ * a small move and a scale. Clamped like the server does it; an unusable entry is
+ * dropped rather than refusing the character. Undefined when nothing is left,
+ * because absent means "not adjusted".
+ */
+function parseRig(raw: unknown): Char3dRig | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+  const rig: Char3dRig = {};
+  for (const joint of CHAR3D_RIG_JOINTS) {
+    const entry = (raw as Record<string, unknown>)[joint];
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+    const { offset, scale } = entry as Record<string, unknown>;
+    const kept = {
+      ...(isVector(offset) ? { offset: offset.map((v) => clamp(v, -RIG_OFFSET_MAX, RIG_OFFSET_MAX)) } : {}),
+      ...(isVector(scale) ? { scale: scale.map((v) => clamp(v, RIG_SCALE_MIN, RIG_SCALE_MAX)) } : {}),
+    };
+    if (Object.keys(kept).length) {
+      rig[joint] = kept;
+    }
+  }
+  return Object.keys(rig).length ? rig : undefined;
+}
+
+const isVector = (v: unknown): v is number[] =>
+  Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
@@ -302,7 +349,7 @@ function parseSource(raw: unknown): Char3dSource | null {
  * isolation (mesh-bridge/vn-scene parse precedent).
  */
 export function parseChar3dConfig(raw: unknown): Char3dConfig | null {
-  if (!objectWithOnly(raw, ['schemaVersion', 'name', 'source', 'body', 'head', 'parts', 'materials', 'style'])) {
+  if (!objectWithOnly(raw, ['schemaVersion', 'name', 'source', 'body', 'head', 'parts', 'materials', 'style', 'rig'])) {
     return null;
   }
   if (raw['schemaVersion'] !== 1) {
@@ -324,7 +371,7 @@ export function parseChar3dConfig(raw: unknown): Char3dConfig | null {
   }
 
   const rawBody = raw['body'];
-  if (!objectWithOnly(rawBody, ['archetype', 'build', 'height'])) {
+  if (!objectWithOnly(rawBody, ['archetype', 'build', 'height', ...CHAR3D_BODY_AXES])) {
     return null;
   }
   const archetype = rawBody['archetype'];
@@ -392,6 +439,14 @@ export function parseChar3dConfig(raw: unknown): Char3dConfig | null {
     }
   }
 
+  const axes: Partial<Record<Char3dBodyAxis, number>> = {};
+  for (const axis of CHAR3D_BODY_AXES) {
+    if (rawBody[axis] !== undefined && rawBody[axis] !== null) {
+      axes[axis] = numberIn(rawBody[axis], 0, 1, 0.5);
+    }
+  }
+  const rig = parseRig(raw['rig']);
+
   return {
     schemaVersion: 1,
     name: sanitizeDisplayName(raw['name']),
@@ -400,6 +455,7 @@ export function parseChar3dConfig(raw: unknown): Char3dConfig | null {
       archetype: archetype as HeadFamily,
       build: numberIn(rawBody['build'], 0, 1, 0.5),
       height: numberIn(rawBody['height'], 0.5, 1.5, 1),
+      ...axes,
     },
     head: {
       family: family as HeadFamily,
@@ -411,6 +467,7 @@ export function parseChar3dConfig(raw: unknown): Char3dConfig | null {
     parts,
     materials,
     style: style as Char3dStyle,
+    ...(rig ? { rig } : {}),
   };
 }
 

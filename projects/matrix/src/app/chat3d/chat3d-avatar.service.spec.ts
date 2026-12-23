@@ -127,9 +127,13 @@ describe('Chat3dAvatarService', () => {
     expect(matrix.setStateEvent).toHaveBeenCalledWith(
       '!r:test',
       CHAT3D_AVATAR_TYPE,
-      { v: 1, mode: 'guest', config: config(), sticker: null, name: 'Guest spec' },
+      { v: 1, mode: 'guest', config: JSON.stringify(config()), sticker: null, name: 'Guest spec' },
       '@alice:test',
     );
+    // Every receiver reads that text back into the same character.
+    const sent = matrix.setStateEvent.calls.mostRecent().args[2];
+    expect(parseChat3dAvatarState(sent)?.config).toEqual(config());
+    expect(parseChat3dAvatarState({ ...sent, config: '{broken' })).toBeNull();
   });
 
   it('refuses to publish an INVALID state (a peer would reject it anyway)', async () => {

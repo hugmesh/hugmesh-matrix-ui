@@ -62,7 +62,7 @@ export function chat3dFrameUrl(gamesBase: string, hostOrigin: string): string {
 /** Message types the HOST sends INTO the game (the §5 Chat3D call surface). */
 export const HOST_TO_GAME_TYPES = [
   'roster', 'avatar', 'pose', 'openness', 'blendshapes', 'speaking',
-  'expression', 'placeMedia', 'clearMedia', 'stage', 'setLocal', 'enterVR',
+  'expression', 'sticker', 'placeMedia', 'clearMedia', 'stage', 'setLocal', 'enterVR',
 ] as const;
 export type HostToGameType = (typeof HOST_TO_GAME_TYPES)[number];
 
@@ -192,6 +192,7 @@ export const HOST_CALL_SIGNATURES: Readonly<Record<HostToGameType, readonly stri
   blendshapes: ['userId', 'b64'],
   speaking: ['userId', 'value'],
   expression: ['userId', 'label'],
+  sticker: ['userId', 'b64', 'mime'],
   placeMedia: ['surfaceId', 'metaJson', 'pngBase64'],
   clearMedia: ['surfaceId'],
   stage: ['userId', 'value'],
@@ -254,6 +255,11 @@ export const hostMsg = {
     envelope('speaking', [userId, speaking]),
   expression: (userId: string, label: string): HostEnvelope =>
     envelope('expression', [userId, label]),
+  /** §5 `sticker(userId, b64, mime)`: the picture of a flat character. The game
+   *  drops it for anybody it has not met, so the roster row must go first; null
+   *  gives that member their 3D character back. */
+  sticker: (userId: string, b64: string | null, mime: string | null): HostEnvelope =>
+    envelope('sticker', [userId, b64, mime]),
   /**
    * §5 `placeMedia(surfaceId, metaJson, pngBase64|null)`. The texture rides as
    * a BASE64 STRING, not an ArrayBuffer: the game drains its inbound queue

@@ -192,6 +192,7 @@ describe('hostMsg (outbound §5 envelope builders)', () => {
         blendshapes: ['userId', 'b64'],
         speaking: ['userId', 'value'],
         expression: ['userId', 'label'],
+        sticker: ['userId', 'b64', 'mime'],
         placeMedia: ['surfaceId', 'metaJson', 'pngBase64'],
         clearMedia: ['surfaceId'],
         stage: ['userId', 'value'],

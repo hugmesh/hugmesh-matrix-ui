@@ -1,7 +1,9 @@
 import { Component, Input, OnDestroy, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { MatrixService } from '../matrix.service';
 import { CharacterPackService, UserEmotesPack } from './character-pack.service';
+import { CharacterPictureService } from './character-picture.service';
+import { MouthOverlayComponent } from './stage/mouth-overlay.component';
+import { FacedPicture } from './util/face-map';
 import { SvgRigService } from './services/svg-rig.service';
 import { VnCharacter } from './models/vn-character';
 import { PartManifest } from './models/vn-manifest';
@@ -35,12 +37,12 @@ import { CharacterCaptureService } from './voice/character-capture.service';
 @Component({
   selector: 'hug-character-panel',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, MouthOverlayComponent],
   templateUrl: './hug-character-panel.component.html',
   styleUrl: './hug-character-panel.component.scss',
 })
 export class HugCharacterPanelComponent implements OnDestroy {
-  private readonly matrix = inject(MatrixService);
+  private readonly pictures = inject(CharacterPictureService);
   private readonly packs = inject(CharacterPackService);
   private readonly rig = inject(SvgRigService);
   private readonly voice = inject(VoicePlaybackService);
@@ -92,13 +94,8 @@ export class HugCharacterPanelComponent implements OnDestroy {
   readonly src = signal<string>('');
   /** Whether a character is currently shown (drives the host's *ngIf). */
   readonly shown = signal<boolean>(false);
-  /**
-   * The current render mode. The amplitude MOUTH OVERLAY renders ONLY on the
-   * `drawable` path (our own composed SVG portrait) — a sticker-pack character is
-   * a full-face mxc whose mouth is baked into the art, so it gets a STATIC mouth
-   * (no overlay). `none` = nothing shown.
-   */
-  private readonly mode = signal<'sticker' | 'drawable' | 'none'>('none');
+  /** Where the face is in the shown picture, when the picture says so. */
+  readonly face = signal<FacedPicture | null>(null);
 
   /** A blob: object URL we own and must revoke on swap/destroy (data: URLs aren't). */
   private objectUrl: string | null = null;
@@ -116,26 +113,10 @@ export class HugCharacterPanelComponent implements OnDestroy {
   /** Whether audio is currently playing (drives the Speak/Stop label + state). */
   readonly speaking = signal<boolean>(false);
   /** The live mouth openness 0..1 (the drive's signal while speaking, else 0). */
-  private readonly opennessSignal = signal<number>(0);
+  readonly openness = signal<number>(0);
 
-  /**
-   * Whether the amplitude mouth OVERLAY should render: drawable mode + actively
-   * speaking. A sticker-pack character never shows the overlay (static mouth).
-   */
-  readonly showMouth = computed(() => this.mode() === 'drawable' && this.speaking());
-
-  /**
-   * The mouth overlay's open-height in px (0..MOUTH_MAX_H), scaled by openness.
-   * Decorative; the overlay is `aria-hidden`. Closed (0) when not speaking.
-   */
-  readonly mouthOpenPx = computed(() => Math.round(this.opennessSignal() * HugCharacterPanelComponent.MOUTH_MAX_H));
-
-  /** Max mouth opening in px at openness=1, within the 160x160 portrait. */
-  private static readonly MOUTH_MAX_H = 22;
-  /** Portrait edge (px) — the overlay positions within this box. */
-  private static readonly PORTRAIT = 160;
-  /** Fallback mouth anchor (lower-centre) as 0..1 of the portrait. */
-  private static readonly FALLBACK_ANCHOR = { x: 0.5, y: 0.72 };
+  /** The talking movement of a picture that does not say where its mouth is. */
+  readonly bob = computed(() => this.face() ? null : `0 ${(-this.openness() * 2).toFixed(2)}%`);
 
   /** Whether the Speak control is usable: voice flag ON + a character shown + text. */
   canSpeak(): boolean {
@@ -191,7 +172,7 @@ export class HugCharacterPanelComponent implements OnDestroy {
       await this.capture.recordAndSend(room, text, {
         imageSrc,
         character: this._character?.packId,
-        mouthAnchor: this.mouthAnchor(),
+        face: this.face(),
       });
     } catch {
       // FAIL-SOFT: the capture service is documented never to throw, but this UI
@@ -200,28 +181,6 @@ export class HugCharacterPanelComponent implements OnDestroy {
       // Whether it sent, was a no-op, or failed soft, the indicator clears.
       this.recording.set(false);
     }
-  }
-
-  /**
-   * The mouth overlay's centre position, in px within the 160x160 portrait, from
-   * the manifest 'mouth' slot anchor (0..1 of the pack canvas) — falling back to
-   * the lower-centre when the pack ships no 'mouth' slot. Pure: drives `left`/`top`.
-   */
-  mouthLeftPx(): number {
-    return Math.round(this.mouthAnchor().x * HugCharacterPanelComponent.PORTRAIT);
-  }
-  mouthTopPx(): number {
-    return Math.round(this.mouthAnchor().y * HugCharacterPanelComponent.PORTRAIT);
-  }
-
-  /** Resolve the 'mouth' slot anchor from the drawable pack, else the fallback. */
-  private mouthAnchor(): { x: number; y: number } {
-    const slot = this.characterPack?.slots?.find((s) => s.slot === 'mouth');
-    const a = slot?.anchor;
-    if (a && Number.isFinite(a.x) && Number.isFinite(a.y)) {
-      return { x: a.x, y: a.y };
-    }
-    return HugCharacterPanelComponent.FALLBACK_ANCHOR;
   }
 
   /**
@@ -258,7 +217,7 @@ export class HugCharacterPanelComponent implements OnDestroy {
     this.session?.stop();
     this.session = null;
     this.speaking.set(false);
-    this.opennessSignal.set(0);
+    this.openness.set(0);
     if (this.rafHandle !== 0) {
       cancelAnimationFrame(this.rafHandle);
       this.rafHandle = 0;
@@ -269,7 +228,7 @@ export class HugCharacterPanelComponent implements OnDestroy {
   private rafHandle = 0;
 
   /**
-   * Mirror the live session's openness signal into {@link opennessSignal} each
+   * Mirror the live session's openness signal into {@link openness} each
    * animation frame (signals are pull-based; the template binds OUR signal, so we
    * sample the drive's on a frame loop while speaking). Stops itself when the
    * session ends.
@@ -284,7 +243,7 @@ export class HugCharacterPanelComponent implements OnDestroy {
       if (!cur || cur !== sess) {
         return;
       }
-      this.opennessSignal.set(cur.openness());
+      this.openness.set(cur.openness());
       this.rafHandle = requestAnimationFrame(step);
     };
     this.rafHandle = requestAnimationFrame(step);
@@ -352,37 +311,30 @@ export class HugCharacterPanelComponent implements OnDestroy {
       return;
     }
     // Nothing to show — hide cleanly (and release any held blob URL).
-    this.revoke();
-    this.src.set('');
-    this.shown.set(false);
-    this.mode.set('none');
+    this.hide();
     // A character swap to nothing must also silence any in-progress voice.
     this.stopSpeaking();
   }
 
-  /** Fetch an authenticated sticker mxc as a blob object URL for the `<img>`. */
+  /** Show a sticker-pack picture; a picture that cannot be loaded shows nothing. */
   private async renderMxc(mxc: string): Promise<void> {
-    try {
-      const url = await this.matrix.fetchMediaObjectUrl(mxc, { thumbnail: true, w: 160, h: 160, method: 'scale' });
-      this.revoke();
-      if (!url) {
-        this.src.set('');
-        this.shown.set(false);
-        this.mode.set('none');
-        return;
-      }
-      this.objectUrl = url;
-      this.src.set(url);
-      this.shown.set(true);
-      // Sticker-pack character = full-face mxc → STATIC mouth, NO overlay.
-      this.mode.set('sticker');
-    } catch {
-      // Fail-soft: a media error shows nothing rather than a broken character.
-      this.revoke();
-      this.src.set('');
-      this.shown.set(false);
-      this.mode.set('none');
+    const picture = await this.pictures.load(mxc);
+    if (!picture) {
+      this.hide();
+      return;
     }
+    this.revoke();
+    this.objectUrl = picture.url;
+    this.src.set(picture.url);
+    this.face.set(picture.face);
+    this.shown.set(true);
+  }
+
+  private hide(): void {
+    this.revoke();
+    this.src.set('');
+    this.face.set(null);
+    this.shown.set(false);
   }
 
   /** Compose + CLIENT-SANITIZE the drawable character into a data: SVG URL. */
@@ -397,15 +349,10 @@ export class HugCharacterPanelComponent implements OnDestroy {
       // A composed data: URL is not an object URL — release any prior blob first.
       this.revoke();
       this.src.set(dataUrl);
+      this.face.set(null); // a composed SVG carries no face note: it bobs
       this.shown.set(true);
-      // DRAWABLE = our own composed SVG portrait → the amplitude mouth OVERLAY
-      // (a separate sibling DOM element) is allowed here.
-      this.mode.set('drawable');
     } catch {
-      this.revoke();
-      this.src.set('');
-      this.shown.set(false);
-      this.mode.set('none');
+      this.hide();
     }
   }
 

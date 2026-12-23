@@ -355,6 +355,26 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
     expect(JSON.parse(roster[0] as string)).toEqual([{ userId: '@bill:test', name: 'Kusanagi' }]);
   });
 
+  it('STICKER PRODUCER: a flat member\'s picture reaches the game as bytes, after the roster', async () => {
+    const billboard = (sticker: string) => stateEvent(CHAT3D_AVATAR_TYPE,
+      { v: 1, mode: 'billboard', config: null, sticker, name: 'Kusanagi' }, '@bill:test', '@bill:test');
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6, 7, 8]).buffer;
+    matrix.fetchMediaBytes.and.resolveTo(png);
+    await create([enabledConfig(), powerLevels(), billboard('mxc://t/sticker')]);
+    await component.pollOnce(); // the roster row is re-queued behind the picture when somebody joins
+    deliver({ v: 1, t: 'ready' });
+
+    const calls = posted.map((e) => e['t']);
+    const sticker = posted.find((e) => e['t'] === 'sticker')!;
+    expect(decodeAsGame(sticker)).toEqual(['@bill:test', bytesToBase64(png), 'image/png']);
+    expect(calls.indexOf('roster')).toBeLessThan(calls.indexOf('sticker'));
+
+    // Coming back as a 3D character takes the picture away again.
+    matrix.roomState.and.resolveTo(roomState(enabledConfig(), powerLevels(), avatarEvent('@bill:test', 'bill')));
+    await component.pollOnce();
+    expect(decodeAsGame(posted.filter((e) => e['t'] === 'sticker').pop()!)).toEqual(['@bill:test', null, null]);
+  });
+
   it('EXPRESSION PRODUCER: each participant\'s newest message drives their face', async () => {
     // The game received, dispatched and unit-tested `expression` while the host
     // had NO producer at all — every avatar wore `neutral` forever. The signal
