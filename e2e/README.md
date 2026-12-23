@@ -287,7 +287,7 @@ node e2e/scripts/serve-spa.mjs dist/matrix/browser 8099 &
 E2E_BASE_URL=http://127.0.0.1:8099 npx bddgen && npx playwright test
 ```
 
-The GitHub PR workflow (`.github/workflows/ci.yml`, job `e2e`) runs exactly this on every pull request.
+The GitHub PR workflow (`.github/workflows/ci.yml`, job `e2e`) runs exactly this on every pull request, inside the `mcr.microsoft.com/playwright:v1.55.1-jammy` image.
 
 Two container-isms bite outside CI. The config's `html` reporter and `outputDir` are
 hardcoded to `/work/results/*`, so a local run needs `--reporter=list` and

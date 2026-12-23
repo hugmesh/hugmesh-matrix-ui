@@ -73,9 +73,14 @@ jobs:
   # fallback, exactly as e2e/README.md's "Actually EXECUTING the offline set
   # locally" describes. The config's html reporter and outputDir point at
   # /work/results (the GitLab container's path), so this run overrides both.
+  #
+  # Runs inside the same Playwright image the GitLab e2e:bdd job uses, pinned to
+  # e2e/package.json's Playwright version: its Chromium is already installed,
+  # and Playwright 1.55 refuses to install one on the hosted image's newer Ubuntu.
   e2e:
     name: E2E offline scenarios (npm run bdd)
     runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.55.1-jammy
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -87,11 +92,9 @@ jobs:
             e2e/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run build:matrix
-      - name: Install the e2e suite and its Chromium
+      - name: Install the e2e suite
         working-directory: e2e
-        run: |
-          npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
+        run: npm ci --no-audit --no-fund
       - name: Serve the built remote
         run: |
           node e2e/scripts/serve-spa.mjs dist/matrix/browser 8099 &
