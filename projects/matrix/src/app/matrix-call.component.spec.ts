@@ -132,7 +132,7 @@ describe('MatrixCallComponent', () => {
 
   it('transitions to "ringing" when an m.call.invite arrives for another sender', async () => {
     matrix.roomEvents.and.resolveTo([
-      { event_id: '$inv', type: 'm.call.invite', sender: '@peer:test', origin_server_ts: Date.now(), content: { call_id: 'c1', offer: { type: 'offer', sdp: 'x' } } },
+      { event_id: '$inv', type: 'm.call.invite', sender: '@peer:test', content: { call_id: 'c1', offer: { type: 'offer', sdp: 'x' } } },
     ]);
     await (component as unknown as { pump(): Promise<void> }).pump();
     expect(component.state()).toBe('ringing');
@@ -142,99 +142,6 @@ describe('MatrixCallComponent', () => {
     component.state.set('connected');
     component.hangup();
     expect(component.state()).toBe('idle');
-  });
-
-  describe('a room that has had calls before', () => {
-    type Priv = { pump(): Promise<void>; newPc(): RTCPeerConnection; pendingOffer?: unknown; callId: string };
-    const priv = () => component as unknown as Priv;
-    const invite = (over: object = {}, content: object = {}) => ({
-      event_id: '$inv', type: 'm.call.invite', sender: '@peer:test', origin_server_ts: Date.now(),
-      content: { call_id: 'c1', offer: { type: 'offer', sdp: 'x' }, ...content }, ...over,
-    });
-    const from = (type: string, call_id: string, sender = '@peer:test') =>
-      ({ event_id: `$${type}-${call_id}`, type, sender, origin_server_ts: Date.now(), content: { call_id, answer: {} } });
-    const fakePc = (over: object = {}) => {
-      const pc = {
-        signalingState: 'have-local-offer', remoteDescription: null, addTrack: () => undefined, close: () => undefined,
-        setRemoteDescription: jasmine.createSpy('setRemoteDescription').and.resolveTo(),
-        createAnswer: async () => ({}), createOffer: async () => ({}), setLocalDescription: async () => undefined, ...over,
-      };
-      spyOn(component as unknown as { newPc(): unknown }, 'newPc').and.returnValue(pc);
-      spyOn(navigator.mediaDevices, 'getUserMedia').and.callFake(async () => new MediaStream());
-      return pc;
-    };
-
-    it('does not ring for a call that is over, taken, or belongs to the 3D room', async () => {
-      const past = [
-        [invite({ origin_server_ts: Date.now() - 10 * 60_000 })],
-        [from('m.call.hangup', 'c1'), invite()], // newest first, as the server sends them
-        [from('m.call.answer', 'c1', '@me:test'), invite()],
-        [invite({}, { call_id: 'c3d-1' })],
-      ];
-      for (const [i, events] of past.entries()) {
-        (component as unknown as { seen: Set<string> }).seen.clear();
-        matrix.roomEvents.and.resolveTo(events);
-        await priv().pump();
-        expect(component.state()).withContext(`case ${i}`).toBe('idle');
-      }
-    });
-
-    it('rings for the newest call when two are waiting', async () => {
-      matrix.roomEvents.and.resolveTo([invite({ event_id: '$b' }, { call_id: 'c2' }), invite()]);
-      await priv().pump();
-      expect(priv().callId).toBe('c2');
-    });
-
-    it('takes only the answer to its own call, and only once', async () => {
-      const pc = fakePc();
-      await component.start();
-      matrix.roomEvents.and.resolveTo([from('m.call.answer', 'c-old')]);
-      await priv().pump();
-      expect(pc.setRemoteDescription).not.toHaveBeenCalled();
-      matrix.roomEvents.and.resolveTo([from('m.call.answer', priv().callId)]);
-      await priv().pump();
-      pc.signalingState = 'stable';
-      matrix.roomEvents.and.resolveTo([{ ...from('m.call.answer', priv().callId), event_id: '$again' }]);
-      await priv().pump();
-      expect(pc.setRemoteDescription).toHaveBeenCalledTimes(1);
-    });
-
-    it('stays connected when the connection is up before the answer has been sent', async () => {
-      fakePc();
-      matrix.roomEvents.and.resolveTo([invite()]);
-      await priv().pump();
-      matrix.sendEvent.and.callFake(async () => { component.state.set('connected'); return '$evt'; });
-      await component.join();
-      expect(component.state()).toBe('connected');
-    });
-
-    it('keeps ringing when the microphone is refused', async () => {
-      fakePc();
-      (navigator.mediaDevices.getUserMedia as jasmine.Spy).and.rejectWith(new Error('denied'));
-      matrix.roomEvents.and.resolveTo([invite()]);
-      await priv().pump();
-      await expectAsync(component.join()).toBeRejected();
-      expect(component.state()).toBe('ringing');
-    });
-
-    it('says so when the room does not let this member call', async () => {
-      fakePc();
-      matrix.sendEvent.and.rejectWith(new Error('sendEvent m.call.invite failed: 403'));
-      await expectAsync(component.start()).toBeRejected();
-      expect(component.state()).toBe('failed');
-    });
-
-    it('hanging up tells the other side, whose call then ends too', async () => {
-      fakePc();
-      await component.start();
-      const id = priv().callId;
-      component.hangup();
-      expect(matrix.sendEvent).toHaveBeenCalledWith(ROOM.roomId, 'm.call.hangup', { call_id: id });
-      await component.start();
-      matrix.roomEvents.and.resolveTo([from('m.call.hangup', priv().callId)]);
-      await priv().pump();
-      expect(component.state()).toBe('idle');
-    });
   });
 
   // ───────── HELP TEXT (disabled-control + contextual) ─────────
@@ -434,7 +341,7 @@ describe('MatrixCallComponent (VN voice mode)', () => {
     matrix.roomEvents.and.resolveTo([
       // dir=b: newest first — the message is newer than the invite.
       { event_id: '$msg', type: 'm.room.message', sender: '@peer:test', content: { msgtype: 'm.text', body: 'lol hello' } },
-      { event_id: '$inv', type: 'm.call.invite', sender: '@peer:test', origin_server_ts: Date.now(), content: { call_id: 'c1', offer: { type: 'offer', sdp: 'x' } } },
+      { event_id: '$inv', type: 'm.call.invite', sender: '@peer:test', content: { call_id: 'c1', offer: { type: 'offer', sdp: 'x' } } },
     ]);
     sceneSvc.getModeratedSceneState.and.resolveTo({ sceneId: 'vn_scene_cafe', props: [] });
 
@@ -455,7 +362,7 @@ describe('MatrixCallComponent (VN voice mode)', () => {
   it('maps both call members onto the stage, with the message SENTIMENT as the sender expression', async () => {
     matrix.roomEvents.and.resolveTo([
       { event_id: '$msg', type: 'm.room.message', sender: '@peer:test', content: { msgtype: 'm.text', body: 'lol hello' } },
-      { event_id: '$inv', type: 'm.call.invite', sender: '@peer:test', origin_server_ts: Date.now(), content: { call_id: 'c1', offer: { type: 'offer', sdp: 'x' } } },
+      { event_id: '$inv', type: 'm.call.invite', sender: '@peer:test', content: { call_id: 'c1', offer: { type: 'offer', sdp: 'x' } } },
     ]);
     await internals().pump();
 
@@ -548,14 +455,13 @@ describe('MatrixCallComponent (VN voice mode)', () => {
     });
 
     it('bounds the queued remote ICE candidates at 64, dropping the OLDEST first', async () => {
-      const priv = component as unknown as { remoteCands: RTCIceCandidateInit[]; callId: string };
-      priv.callId = 'c1';
+      const priv = component as unknown as { remoteCands: RTCIceCandidateInit[] };
       matrix.roomEvents.and.resolveTo(
         Array.from({ length: 100 }, (_, i) => ({
           event_id: `$cand-${i}`,
           type: 'm.call.candidate',
           sender: '@peer:test',
-          content: { call_id: 'c1', candidate: { candidate: `cand-${i}` } },
+          content: { candidate: { candidate: `cand-${i}` } },
         })),
       );
       await internals().pump(); // no pc yet ⇒ nothing flushes, all 100 queue up
@@ -584,7 +490,7 @@ describe('MatrixCallComponent (VN voice mode)', () => {
 
     it('the other side is shown with the pictures THEY sent, since their pack is not readable', async () => {
       matrix.roomEvents.and.resolveTo([{
-        event_id: '$inv2', type: 'm.call.invite', sender: '@peer:test', origin_server_ts: Date.now(),
+        event_id: '$inv2', type: 'm.call.invite', sender: '@peer:test',
         content: { call_id: 'c1', offer: {}, [CALL_FRAMES_KEY]: {
           happy: 'mxc://packs/hap', neutral: 'mxc://packs/neu', sad: 'https://evil.test/x.png', other: 'mxc://packs/x',
         } },

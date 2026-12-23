@@ -11,7 +11,6 @@ import { SpeakingDetector } from './vn/voice/speaking';
 import { CharacterFrames, CharacterPackService, framesOf, parseFrames } from './vn/character-pack.service';
 import { CharacterPicture, CharacterPictureService } from './vn/character-picture.service';
 import { DEFAULT_EXPRESSION, Expression, expressionForEvent } from './vn/expression';
-import { INVITE_LIFETIME_MS, MESH_CALL_ID_PREFIX, inviteIsFresh } from './rtc/call-invite';
 
 /**
  * How the call renders: `video` = the original camera-tile call (default,
@@ -295,7 +294,7 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
   }
   ngOnDestroy(): void {
     if (this.poll) clearInterval(this.poll);
-    this.hangup();
+    this.cleanup();
     // The sprite images may still be on screen through hangup/redial, so their
     // object URLs are only released when the view itself goes away.
     for (const picture of this.loaded.values()) void picture.then((p) => p && URL.revokeObjectURL(p.url));
@@ -342,38 +341,26 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
     if (!this.room()) return;
     this.state.set('calling');
     this.callId = `c${Date.now()}`;
-    const pc = this.pc = this.newPc();
-    try {
-      await this.media();
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      await this.matrix.sendEvent(this.room()!.roomId, 'm.call.invite',
-        { call_id: this.callId, lifetime: INVITE_LIFETIME_MS, offer, ...(await this.myFrames()) });
-    } catch (e) {
-      // No microphone, or a room where this member may not call (a public one).
-      if (this.pc === pc) { this.cleanup(); this.state.set('failed'); }
-      throw e;
-    }
+    this.pc = this.newPc();
+    await this.media();
+    const offer = await this.pc.createOffer();
+    await this.pc.setLocalDescription(offer);
+    await this.matrix.sendEvent(this.room()!.roomId, 'm.call.invite',
+      { call_id: this.callId, offer, ...(await this.myFrames()) });
   }
 
   async join(): Promise<void> {
     // Driven by an incoming invite recorded in `pendingOffer`.
     if (!this.room() || !this.pendingOffer) return;
-    this.state.set('calling'); // before any wait: the connection may be up before the answer is sent
     this.pc = this.newPc();
-    try {
-      await this.media();
-    } catch (e) {
-      // No microphone: keep ringing, so Join can be tried again.
-      this.pc.close(); this.pc = undefined; this.state.set('ringing');
-      throw e;
-    }
+    await this.media();
     await this.pc.setRemoteDescription(this.pendingOffer);
     await this.flushCandidates();
     const answer = await this.pc.createAnswer();
     await this.pc.setLocalDescription(answer);
     await this.matrix.sendEvent(this.room()!.roomId, 'm.call.answer',
       { call_id: this.callId, answer, ...(await this.myFrames()) });
+    this.state.set('calling');
   }
 
   /** Apply queued remote ICE candidates once the pc + remote description exist
@@ -400,27 +387,14 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
       const window = new Set(events.map((e) => e.event_id));
       this.seen = new Set([...this.seen].filter((id) => window.has(id)));
     }
-    // The window reaches back over the room's earlier calls, so every event has
-    // to belong to THIS call, and an invite must be live and not yet taken.
-    const taken = new Set(events.filter((e) => e.type === 'm.call.answer' || e.type === 'm.call.hangup')
-      .map((e) => e.content?.call_id));
     for (const e of events) {
       if (this.seen.has(e.event_id) || e.sender === this.me()) continue;
       this.seen.add(e.event_id);
-      const callId = e.content?.call_id;
-      if (e.type === 'm.call.invite') {
-        if ((this.state() !== 'idle' && this.state() !== 'ringing') || taken.has(callId)
-          || String(callId).startsWith(MESH_CALL_ID_PREFIX)
-          || !inviteIsFresh(e.origin_server_ts, e.content, Date.now())) continue;
-        this.callId = callId; this.pendingOffer = e.content.offer; this.remoteCands = [];
-        this.state.set('ringing');
+      if (e.type === 'm.call.invite' && this.state() === 'idle') {
+        this.callId = e.content.call_id; this.pendingOffer = e.content.offer; this.state.set('ringing');
         this.remoteUserId.set(e.sender);
         this.receiveFrames(e.sender, e.content);
-      } else if (callId !== this.callId) {
-        continue;
-      } else if (e.type === 'm.call.hangup' && this.state() !== 'idle') {
-        this.cleanup(); this.state.set('idle');
-      } else if (e.type === 'm.call.answer' && this.pc?.signalingState === 'have-local-offer') {
+      } else if (e.type === 'm.call.answer' && this.pc) {
         this.remoteUserId.set(e.sender);
         this.receiveFrames(e.sender, e.content);
         await this.pc.setRemoteDescription(e.content.answer); await this.flushCandidates();
@@ -440,15 +414,8 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
     }
   }
 
-  hangup(): void {
-    const room = this.room();
-    if (room && this.callId && this.state() !== 'idle') {
-      void this.matrix.sendEvent(room.roomId, 'm.call.hangup', { call_id: this.callId }).catch(() => undefined);
-    }
-    this.cleanup(); this.state.set('idle');
-  }
+  hangup(): void { this.cleanup(); this.state.set('idle'); }
   private cleanup(): void {
-    this.callId = ''; this.remoteCands = [];
     this.local?.getTracks().forEach((t) => t.stop());
     this.pc?.close(); this.pc = undefined; this.pendingOffer = undefined;
     this.localDrive?.stop(); this.localDrive = undefined;
