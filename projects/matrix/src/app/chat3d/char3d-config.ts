@@ -55,6 +55,14 @@ const RIG_OFFSET_MAX = 0.12;
 const RIG_SCALE_MIN = 0.5;
 const RIG_SCALE_MAX = 1.8;
 
+/** What a character does and holds (`Char3DConfigValidator` LIFE_SWITCHES and PROPS). */
+export const CHAR3D_LIFE_SWITCHES = ['hop', 'hearts', 'sparkles', 'outline'] as const;
+export const CHAR3D_PROPS = [
+  'orb', 'magnifier', 'key', 'book', 'hammer', 'shield', 'rocket', 'plug', 'gamepad', 'message',
+] as const;
+export type Char3dLife = Partial<Record<(typeof CHAR3D_LIFE_SWITCHES)[number], true>>
+  & { holding?: (typeof CHAR3D_PROPS)[number] };
+
 /** The material regions — 1:1 with the SVG tint-region names (menagerie:
  *  fur/accent/detail/line/iris; anime adds skin/hair). */
 export const CHAR3D_MATERIAL_REGIONS = ['fur', 'accent', 'detail', 'line', 'iris', 'skin', 'hair'] as const;
@@ -171,6 +179,7 @@ export interface Char3dConfig {
   materials: Record<Char3dMaterialRegion, string> & Partial<Record<Char3dExtendedMaterialRegion, string>>;
   style: Char3dStyle;
   rig?: Char3dRig;
+  life?: Char3dLife;
 }
 
 /** Face adjustments per joint, exactly the ones the author made. */
@@ -202,6 +211,26 @@ function parseRig(raw: unknown): Char3dRig | undefined {
     }
   }
   return Object.keys(rig).length ? rig : undefined;
+}
+
+/** What the character does and holds. Like the rig: what is unusable is dropped,
+ *  and nothing left means absent. */
+function parseLife(raw: unknown): Char3dLife | undefined {
+  if (!raw || typeof raw !== 'object') {
+    return undefined;
+  }
+  const from = raw as Record<string, unknown>;
+  const life: Char3dLife = {};
+  for (const key of CHAR3D_LIFE_SWITCHES) {
+    if (from[key] === true) {
+      life[key] = true;
+    }
+  }
+  const holding = CHAR3D_PROPS.find((p) => p === from['holding']);
+  if (holding) {
+    life.holding = holding;
+  }
+  return Object.keys(life).length ? life : undefined;
 }
 
 const isVector = (v: unknown): v is number[] =>
@@ -349,7 +378,7 @@ function parseSource(raw: unknown): Char3dSource | null {
  * isolation (mesh-bridge/vn-scene parse precedent).
  */
 export function parseChar3dConfig(raw: unknown): Char3dConfig | null {
-  if (!objectWithOnly(raw, ['schemaVersion', 'name', 'source', 'body', 'head', 'parts', 'materials', 'style', 'rig'])) {
+  if (!objectWithOnly(raw, ['schemaVersion', 'name', 'source', 'body', 'head', 'parts', 'materials', 'style', 'rig', 'life'])) {
     return null;
   }
   if (raw['schemaVersion'] !== 1) {
@@ -446,6 +475,7 @@ export function parseChar3dConfig(raw: unknown): Char3dConfig | null {
     }
   }
   const rig = parseRig(raw['rig']);
+  const life = parseLife(raw['life']);
 
   return {
     schemaVersion: 1,
@@ -468,6 +498,7 @@ export function parseChar3dConfig(raw: unknown): Char3dConfig | null {
     materials,
     style: style as Char3dStyle,
     ...(rig ? { rig } : {}),
+    ...(life ? { life } : {}),
   };
 }
 

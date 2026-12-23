@@ -140,6 +140,15 @@ describe('VnStageComponent', () => {
     expect(sprites[0].classList.contains('flipped')).toBeFalse();
   });
 
+  it('everybody breathes, out of step', () => {
+    fixture.componentRef.setInput('participants', ['@a:snap', '@b:snap', '@c:snap'].map((id) => part(id)));
+    fixture.detectChanges();
+    const breaths = qa('.sprite-body').map((el) => getComputedStyle(el));
+    expect(breaths.length).toBe(3);
+    breaths.forEach(b => expect(b.animationName).toContain('breathe'));
+    expect(new Set(breaths.map(b => b.animationDelay)).size).toBe(3);
+  });
+
   it('arranges 2 participants left/right FACING IN (right sprite flipped)', () => {
     fixture.componentRef.setInput('participants', [part('@a:snap'), part('@b:snap')]);
     fixture.detectChanges();

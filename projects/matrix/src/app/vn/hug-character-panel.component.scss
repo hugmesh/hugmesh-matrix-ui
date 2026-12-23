@@ -1,7 +1,9 @@
 .character-panel{display:flex;align-items:flex-end;justify-content:center;flex:none;width:176px;padding:8px;border-left:1px solid #eee}
 // The stage is the positioning context: the moving face is laid over the portrait
 // and fitted the same way (contain), so it lands on the character's own face.
-.character-stage{position:relative;width:160px;height:160px}
+.character-stage{position:relative;width:160px;height:160px;transform-origin:50% 100%;animation:breathe 3.2s ease-in-out infinite}
+@keyframes breathe{50%{scale:1.006 1.018}}
+@media (prefers-reduced-motion:reduce){.character-stage{animation:none}}
 .character-img{width:160px;height:160px;object-fit:contain;image-rendering:auto;user-select:none}
 .voice-controls{display:flex;gap:6px}
 // Screen-reader-only aria-live status: present in the a11y tree, off-screen visually.
