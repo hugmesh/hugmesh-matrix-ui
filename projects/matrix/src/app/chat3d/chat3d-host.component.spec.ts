@@ -441,7 +441,6 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
     // be satisfied deliberately. Both legacy generations, entirely
     // legacy-named state: config AND grant AND nothing canonical present.
     for (let gen = 0; gen < LEGACY_CHAT3D_STAGE_TYPES.length; gen++) {
-      posted.length = 0;
       await create([
         { ...enabledConfig(), type: LEGACY_CHAT3D_STATE_TYPES[gen] },
         powerLevels(),
