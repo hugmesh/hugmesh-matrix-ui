@@ -65,7 +65,7 @@ function scaled([x, y, w, h]: FaceBox, aspect: number) {
         </svg>
       }
       <svg class="mouth-overlay" data-testid="mouth-overlay" aria-hidden="true" focusable="false"
-           [attr.viewBox]="viewBox()">
+           [attr.viewBox]="viewBox()" [style.mask-image]="mask()">
         @if (mouth(); as m) {
           <ellipse [attr.cx]="m.rim.cx" [attr.cy]="m.rim.cy" [attr.rx]="m.rim.rx" [attr.ry]="m.rim.ry"
                    [attr.fill]="p.face.line" />
@@ -79,9 +79,11 @@ function scaled([x, y, w, h]: FaceBox, aspect: number) {
   `,
   styles: `
     :host { position: absolute; inset: 0; pointer-events: none; display: block; }
-    svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    /* The lids are cut to the character's own outline. */
-    .lids { mask-size: contain; mask-position: center; mask-repeat: no-repeat; opacity: 0; animation: blink 4.7s infinite; }
+    /* Cut to the character's own outline: on a turned head the far corner of an
+       open mouth would stick out past the snout. */
+    svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+      mask-size: contain; mask-position: center; mask-repeat: no-repeat; }
+    .lids { opacity: 0; animation: blink 4.7s infinite; }
     @keyframes blink { 0%, 95.5% { opacity: 0; } 96.5%, 99% { opacity: 1; } 100% { opacity: 0; } }
     @media (prefers-reduced-motion: reduce) { .lids { animation: none; } }
   `,
@@ -89,7 +91,7 @@ function scaled([x, y, w, h]: FaceBox, aspect: number) {
 export class MouthOverlayComponent {
   /** Where the face is; null draws nothing (a guessed mouth looks worse than none). */
   readonly picture = input<FacedPicture | null>(null);
-  /** The picture's own URL: the lids are cut to its outline. */
+  /** The picture's own URL: the face is cut to its outline. */
   readonly src = input('');
   /** Live mouth openness 0..1 (RMS-derived; see vn/voice/openness.ts). */
   readonly openness = input(0);

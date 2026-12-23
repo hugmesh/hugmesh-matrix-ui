@@ -1,4 +1,5 @@
-import { mouthShape } from './mouth-overlay.component';
+import { TestBed } from '@angular/core/testing';
+import { MouthOverlayComponent, mouthShape } from './mouth-overlay.component';
 import { FacedPicture } from '../util/face-map';
 
 const PICTURE: FacedPicture = {
@@ -24,4 +25,15 @@ describe('mouthShape', () => {
     expect(wide.cy + wide.ry).toBeGreaterThan(half.cy + half.ry);
     expect(wide.rx * 2).toBeLessThan(0.1); // no wider than the mouth
   });
+});
+
+it('an open mouth is cut to the outline of the character', () => {
+  const fixture = TestBed.createComponent(MouthOverlayComponent);
+  fixture.componentRef.setInput('picture', PICTURE);
+  fixture.componentRef.setInput('src', 'blob:https://chat.test/1');
+  fixture.componentRef.setInput('openness', 1);
+  fixture.detectChanges();
+  const mouth = getComputedStyle(fixture.nativeElement.querySelector('.mouth-overlay'));
+  expect(mouth.maskImage).toContain('blob:https://chat.test/1');
+  expect(mouth.maskSize).toBe('contain');
 });
