@@ -9,6 +9,7 @@ import {
   decodeAvFrame, dequantizeBlendshape, encodeBlendshapesFrame, encodePoseFrame,
   encodeSpeakingFrame,
 } from './av-channel';
+import { INVITE_LIFETIME_MS, MESH_CALL_ID_PREFIX, inviteIsFresh } from '../rtc/call-invite';
 
 /**
  * SMALL FULL-MESH voice + data for the 3D room (XR-chat DESIGN §6 Stage 2),
@@ -108,29 +109,8 @@ export const REOFFER_COOLDOWN_MS = 10_000;
  *  peer's mouth source — after this it is stale and amplitude resumes. */
 export const BLENDSHAPES_FRESH_MS = 700;
 
-/** Marker prefix scoping mesh call ids away from the 1:1 call component. */
-export const MESH_CALL_ID_PREFIX = 'c3d-';
-
 /** Legacy VoIP v1 (the party_id/invitee revision of m.call.*). */
 const CALL_VERSION = 1;
-/** m.call.invite lifetime (ms) — the spec-recommended default. Advertised on
- *  our own offers AND assumed for a peer invite that carries no `lifetime`. */
-export const INVITE_LIFETIME_MS = 60_000;
-
-/**
- * LIMIT: the longest `lifetime` we HONOUR from a peer. The field is attacker-
- * controlled — an invite claiming `lifetime: 1e15` must not become eternally
- * answerable.
- */
-export const MAX_INVITE_LIFETIME_MS = 120_000;
-
-/**
- * Tolerance for homeserver/client clock disagreement when ageing an invite.
- * Applied in BOTH directions: a far-future `origin_server_ts` would otherwise
- * make an invite fresh forever, which is the same replay hole from the other
- * side.
- */
-export const INVITE_CLOCK_SKEW_MS = 60_000;
 
 /** Where one pair's connection stands (host UI surface). */
 export type MeshPeerConnState = 'connecting' | 'connected' | 'failed' | 'ended';
@@ -935,31 +915,6 @@ export class MeshCallService {
     }
   }
 
-  /**
-   * Is this `m.call.invite` still LIVE, or is it history being replayed at me?
-   *
-   * `pumpOnce` re-reads a 200-event BACK-PAGINATED window and `leave()` clears
-   * the dedupe set, so every join walks that whole window from scratch. Without
-   * an age test, one invite a hostile peer posted hours ago is auto-answered —
-   * with the live mic already attached (`answerInvite` → `addLocalTracks`) —
-   * on every subsequent join, at a time of the attacker's choosing.
-   *
-   * FAIL-CLOSED on a missing/unparseable `origin_server_ts`: the homeserver
-   * always stamps it on a /messages chunk, so its absence means we cannot age
-   * the event and must not answer it.
-   */
-  private inviteIsFresh(originServerTs: number | undefined, content: Record<string, unknown>): boolean {
-    if (typeof originServerTs !== 'number' || !Number.isFinite(originServerTs)) {
-      return false;
-    }
-    const claimed = content['lifetime'];
-    const lifetime = typeof claimed === 'number' && Number.isFinite(claimed) && claimed > 0
-      ? Math.min(claimed, MAX_INVITE_LIFETIME_MS) // attacker-controlled — clamp
-      : INVITE_LIFETIME_MS;
-    const age = this.now() - originServerTs;
-    return age <= lifetime + INVITE_CLOCK_SKEW_MS && age >= -INVITE_CLOCK_SKEW_MS;
-  }
-
   private async handleSignal(
     type: string,
     sender: string,
@@ -982,7 +937,7 @@ export class MeshCallService {
         // FRESHNESS: we advertise a `lifetime` on our own offers, so we must
         // honour one on receive — otherwise the pump's re-read of the history
         // window turns any old invite into a replayable mic tap.
-        if (!this.inviteIsFresh(originServerTs, content)) {
+        if (!inviteIsFresh(originServerTs, content, this.now())) {
           this.staleInviteNote.set(
             'A voice invitation was ignored because it was too old — it was replayed or badly delayed. '
             + 'If voice never connects, check that your device clock is correct.');
