@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { MatrixService } from '../matrix.service';
 import {
-  MAX_QUEUED_CANDIDATES, MeshCallService, MeshChannelLike,
+  INVITE_CLOCK_SKEW_MS, INVITE_LIFETIME_MS, MAX_INVITE_LIFETIME_MS,
+  MAX_QUEUED_CANDIDATES, MESH_CALL_ID_PREFIX, MeshCallService, MeshChannelLike,
   MeshPcLike, REOFFER_COOLDOWN_MS, SFU_FALLBACK_TICKS,
 } from './mesh-call.service';
 import {
@@ -11,9 +12,6 @@ import {
 } from './av-channel';
 import { MatrixRtcService, RtcGroupSession, RtcJoinResult } from '../rtc/matrix-rtc.service';
 import { LivekitFocus } from '../rtc/matrix-rtc';
-import {
-  INVITE_CLOCK_SKEW_MS, INVITE_LIFETIME_MS, MAX_INVITE_LIFETIME_MS, MESH_CALL_ID_PREFIX,
-} from '../rtc/call-invite';
 
 class FakeChannel implements MeshChannelLike {
   readyState = 'open';
