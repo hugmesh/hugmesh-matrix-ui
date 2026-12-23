@@ -374,10 +374,9 @@ Placing an item writes the shared scene state, one item per surface.
 - Clicking a dressed surface in the scene (`mediaActivate`) opens the panel on
   that item.
 
-**Enter VR** asks the room for VR once the bridge is `ready`. A browser starts VR
-only from a press inside the room's own frame, and a press on this page cannot be
-passed to another origin, so the room answers with a large Enter VR button for the
-person to press. CSP notes: `wasm-unsafe-eval` is for the MediaPipe
+**Enter VR** posts the game's XR-session request strictly from the button's user
+gesture, once the bridge is `ready`. A queued `enterVR` would lose its gesture and
+the browser would refuse it. CSP notes: `wasm-unsafe-eval` is for the MediaPipe
 wasm in our own page, `frame-src` is the parameterized games origin, and
 `media-src blob:` covers the panel's object-URL playback.
 

@@ -22,8 +22,8 @@
             (click)="enterVr()">Enter VR</button>
   </header>
   <p id="c3d-vr-help" class="field-help" data-testid="c3d-vr-help">
-    In a headset's browser (such as Meta Quest), press this and then the large Enter VR button that
-    appears in the room. Without a headset the room stays on screen with mouse and keyboard controls.
+    Starts an immersive WebXR session in a connected headset's browser (e.g. Meta Quest). Without a
+    headset the room stays on screen with mouse/keyboard controls.
   </p>
   <p id="c3d-stage-help" class="field-help" data-testid="c3d-stage-help">
     <ng-container *ngIf="stageHelp(); else stageOpen">{{ stageHelp() }}</ng-container>
