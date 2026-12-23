@@ -102,6 +102,18 @@
   min-height: 0;
   display: flex;
   align-items: flex-end;
+  // Everybody breathes, from the feet up and out of step. `scale` is its own
+  // property, so this adds to the mirroring and the talking movement.
+  transform-origin: 50% 100%;
+  animation: breathe 3.2s ease-in-out infinite;
+}
+@for $i from 2 through 4 {
+  .stage-sprite:nth-of-type(#{$i}) .sprite-body {
+    animation-delay: $i * -0.83s;
+  }
+}
+@keyframes breathe {
+  50% { scale: 1.006 1.018; }
 }
 .sprite-img {
   height: 100%;
@@ -164,6 +176,9 @@
 // Respect prefers-reduced-motion: no rise, no transitions — the dim/saturate
 // cue (non-motion) still marks the active speaker.
 @media (prefers-reduced-motion: reduce) {
+  .sprite-body {
+    animation: none;
+  }
   .stage-sprite {
     transition: none;
 
