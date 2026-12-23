@@ -690,8 +690,9 @@ repos and live deployments are as last recorded.
   [Meshtastic LoRa-mesh bridge](#meshtastic-lora-mesh-bridge-rooms-timeline-my-devices)).
   The unit suite (`ChromeHeadlessCI`, offline) has about 1,080 `it(` blocks, counted
   statically on 2026-10-07; the earlier "613/613 passing" figure is out of date. E2E
-  covers the badge and My Mesh Devices (`e2e/features/rooms/mesh-bridge.feature`);
-  the room-settings toggle and a real radio round-trip are still uncovered by E2E.
+  covers the badge, My Mesh Devices and the room-settings toggle's allow/deny
+  power-level gate (`e2e/features/rooms/mesh-bridge.feature`); a real radio
+  round-trip is still uncovered by E2E.
 - **Auth is native-login with cookie-only sessions.** The browser carries only the
   HttpOnly `bff_` cookie, and `MatrixService` reaches the homeserver only through the
   user-bff hsproxy (PR #27). Details: [Auth & token model](#auth--token-model-no-login-ui-here).
@@ -963,17 +964,11 @@ so readers do not mistake planned platform work for shipped UI.
   are cross-repo infra tracked outside this UI. This repo cannot prove a real radio
   round-trip.
 - **Known e2e gap (narrowed).** The mesh bridge now has offline Playwright/Gherkin
-  coverage of the timeline provenance badge and the My Mesh Devices
-  list/claim/visibility/release flow (`e2e/features/rooms/mesh-bridge.feature`). Two
-  pieces are uncovered. One is a real radio round-trip: no bridge appservice is
-  deployed to script one against. The other is the **room-settings bridge toggle**.
-  It used to be blocked on a change-detection defect: `room-settings.component`
-  held the loaded fields in plain properties assigned after `await`ing
-  `MatrixService`'s raw `fetch`, so the page stayed at its defaults, falsely
-  power-locked, until an unrelated interaction. The loaded fields are now signals,
-  and `room-settings.load-render.spec.ts` proves the page renders them with no
-  manual change detection. The allow/deny power-level scenario in
-  `mesh-bridge.feature` is still to be written.
+  coverage of the timeline provenance badge, the My Mesh Devices
+  list/claim/visibility/release flow and the room-settings bridge toggle's allow/deny
+  power-level pair (`e2e/features/rooms/mesh-bridge.feature`). One piece is
+  uncovered: a real radio round-trip, since no bridge appservice is deployed to
+  script one against.
 - **Known e2e gap (closed).** The shared VN-scene moderation trust boundary
   (`vn-scene-moderation.ts`'s power-level gate and `SceneRateLimiter`; see
   [VN voice chat](#vn-voice-chat-scenes-props-the-stage)) is now driven end to end
