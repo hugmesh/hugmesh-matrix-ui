@@ -871,7 +871,7 @@ describe('MatrixService (hsproxy — no homeserver token in the browser)', () =>
   it('fetchMediaBytes() downloads authenticated media as an ArrayBuffer through the proxy', async () => {
     const bytes = new Uint8Array([1, 2, 3, 4]).buffer;
     fetchSpy.and.resolveTo({
-      ok: true, status: 200, arrayBuffer: async () => bytes,
+      ok: true, status: 200, headers: new Headers(), arrayBuffer: async () => bytes,
     } as unknown as Response);
     const out = await service.fetchMediaBytes('mxc://matrix.test/tex1');
     expect(lastUrl()).toBe(`${BFF}/bff/user/matrix/_matrix/client/v1/media/download/matrix.test/tex1`);
@@ -879,9 +879,18 @@ describe('MatrixService (hsproxy — no homeserver token in the browser)', () =>
     expect(out).toBe(bytes);
   });
 
+  it('fetchMediaBytes() refuses more than maxBytes, whether or not the server says so', async () => {
+    const reply = (headers: Record<string, string>) => new Response(new Uint8Array(10), { headers });
+    fetchSpy.and.callFake(async () => reply({ 'content-length': '10' }));
+    expect(await service.fetchMediaBytes('mxc://matrix.test/big', { maxBytes: 9 })).toBeNull();
+    fetchSpy.and.callFake(async () => reply({}));
+    expect(await service.fetchMediaBytes('mxc://matrix.test/big', { maxBytes: 9 })).toBeNull();
+    expect((await service.fetchMediaBytes('mxc://matrix.test/ok', { maxBytes: 10 }))?.byteLength).toBe(10);
+  });
+
   it('fetchMediaBytes() uses the thumbnail endpoint for poster frames (video v1 path)', async () => {
     fetchSpy.and.resolveTo({
-      ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(1),
+      ok: true, status: 200, headers: new Headers(), arrayBuffer: async () => new ArrayBuffer(1),
     } as unknown as Response);
     await service.fetchMediaBytes('mxc://matrix.test/vid1', { thumbnail: true, w: 640, h: 360, method: 'scale' });
     expect(lastUrl()).toContain('/_matrix/client/v1/media/thumbnail/matrix.test/vid1');

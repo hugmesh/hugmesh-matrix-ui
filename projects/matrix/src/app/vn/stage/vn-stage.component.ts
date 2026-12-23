@@ -5,6 +5,7 @@ import { MAX_PROPS, VnPlacedProp } from '../scenes/vn-scene-state.service';
 import { MouthOverlayComponent } from './mouth-overlay.component';
 import { accessibleName } from '../../accessible-name';
 import { displayLabel } from '../../display-label';
+import { FacedPicture } from '../util/face-map';
 
 /**
  * One character on the stage. `imgUrl` is whatever the caller resolved for the
@@ -19,6 +20,8 @@ export interface StageParticipant {
   screenReaderName?: string;
   /** Resolved character/sticker/avatar image URL for the sprite `<img>`. */
   imgUrl: string;
+  /** Where the face is in that picture; without it the whole sprite bobs instead. */
+  face?: FacedPicture | null;
   /** Whether this participant is currently speaking (drives spotlight + mouth). */
   speaking: boolean;
   /** Live amplitude-derived mouth openness 0..1 (see vn/voice/openness.ts). */
@@ -81,9 +84,9 @@ const PROP_BASE_WIDTH_PCT = 25;
  *     / 3–4 staggered), bottom-aligned with name plates. The ACTIVE SPEAKER
  *     gets full saturation + a gentle rise; non-speakers dim slightly
  *     (saturation is the non-motion cue, and prefers-reduced-motion disables
- *     the rise). A speaking sprite's mouth openness renders via the extracted
- *     {@link MouthOverlayComponent} — the SAME overlay-over-`<img>` technique
- *     (and XSS boundary) as hug-character-panel, amplitude-only, no visemes,
+ *     the rise). A sprite whose picture says where its face is talks and blinks
+ *     through {@link MouthOverlayComponent}, drawn over the `<img>` (never into
+ *     it: the XSS boundary); any other sprite bobs with the voice,
  *  4. a content-projected bottom DIALOGUE/CAPTION bar styled as a classic VN
  *     text box (`<ng-content>`; empty projection hides the box).
  *
@@ -148,6 +151,16 @@ export class VnStageComponent {
       dimmed: anySpeaking && !participant.speaking,
     }));
   });
+
+  /** How far the mouth is open: a quiet microphone's noise does not move it. */
+  openness(p: StageParticipant): number {
+    return p.speaking ? p.openness : 0;
+  }
+
+  /** The talking movement of a sprite whose mouth we cannot place. */
+  bob(p: StageParticipant): string | null {
+    return p.face ? null : `0 ${(-this.openness(p) * 1.5).toFixed(2)}%`;
+  }
 
   /** Meaningful sprite alt, matching hug-character-panel's convention. */
   alt(p: StageParticipant): string {

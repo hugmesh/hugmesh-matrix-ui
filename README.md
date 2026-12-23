@@ -211,17 +211,24 @@ The same 1:1 WebRTC call in **visual-novel mode**: `/call?mode=vn-voice`. Any
 other or absent `mode` gives the original video call, unchanged. `getUserMedia`
 asks for the **mic only**; the camera permission is never requested. The media
 surface is `<hug-vn-stage>` instead of video tiles. Both participants appear as
-VN characters (MSC2545 `im.ponies.user_emotes` sticker frame, then Matrix avatar,
-then neutral silhouette). Their mouths follow each audio stream through the
+VN characters (sticker frame for the current expression, then Matrix avatar, then
+neutral silhouette). A member's sticker pack lives in their account data, which
+only they can read, so each side sends its own frames with the call
+(`net.hugmesh.vn.frames` in `m.call.invite` and `m.call.answer`: expression to
+mxc). Their mouths follow each audio stream through the
 existing amplitude code (`AmplitudeMouthService`, `openness.ts`, and a
 threshold/hangover `SpeakingDetector`) — **amplitude only, no visemes**, by
-product decision. The newest `m.room.message` is typewriter-revealed in the
+product decision. Character PNGs carry a small `hug-face` text chunk that says
+where the mouth and eyes are (`vn/util/face-map.ts`); the mouth opens and the eyes
+blink exactly there. A picture without that note never gets a guessed mouth: it
+bobs with the voice. The newest `m.room.message` is typewriter-revealed in the
 stage's classic VN dialogue box. Signalling, ICE handling and the TURN capability
 note are the video call's, unchanged.
 
 The **shared scene** is the room state event **`net.hugmesh.vn.scene`**. Its
 content is `{"sceneId": string|null, "props": [{"propId","x","y","scale"}]}`, with
-x/y normalized 0..1. Because it is room state, every member sees the same stage,
+x/y normalized 0..1. The numbers are written as text (`"x": "0.42"`), because Matrix
+refuses an event that holds a fraction. Because it is room state, every member sees the same stage,
 and anyone the power levels allow can redecorate it live, mid-call, through the
 in-call scene & props editor (`<hug-vn-scene-controls>`: optimistic local apply,
 then the PUT; remote changes arrive on the same 1Hz poll as the `m.call` events).
@@ -272,8 +279,8 @@ input):
 - `net.hugmesh.chat3d.scene` — media placements on `table-1..6`, `screen-1..4` and
   `stage`; moderated receive path.
 - `net.hugmesh.chat3d.avatar` — state_key is the owner mxid; a Char3DConfig
-  snapshot of at most 8KB: the character-forge active character, a VN sticker
-  billboard, or a seeded guest.
+  snapshot (as JSON text, for the same reason) of at most 8KB: the character-forge
+  active character, a VN sticker shown as a flat picture, or a seeded guest.
 
 **A/V mesh (`MeshCallService`)** is a small full mesh of voice and data on the
 legacy `m.call.*` v1 signalling (party_id + invitee), one RTCPeerConnection per

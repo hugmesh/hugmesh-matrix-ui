@@ -49,10 +49,10 @@
         My VN sticker (billboard)
       </label>
       <p id="c3d-billboard-help" class="field-help">
-        Your VN character's neutral sticker travels with you as your room identity —
-        but the 3D chamber cannot draw a flat sticker stand-up yet, so IN THE ROOM you
-        appear as a seeded stand-in character (the same one every time). Pick Character
-        Forge for a character that looks like your own.
+        Your VN character stands in the room as a flat picture, using its neutral sticker.
+        Its mouth moves when you talk if the sticker was made with a recent version of
+        Character Studio or Character Forge. If the picture cannot be loaded, you appear
+        as a stand-in character.
       </p>
       <p *ngIf="!stickerUrl()" id="c3d-billboard-why" class="field-help why" data-testid="chat3d-billboard-why">
         {{ billboardHelp() }}

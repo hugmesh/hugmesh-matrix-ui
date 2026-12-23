@@ -8,7 +8,8 @@ import { VnSceneControlsComponent } from './vn/stage/vn-scene-controls.component
 import { VnSceneState, VnSceneStateService } from './vn/scenes/vn-scene-state.service';
 import { AmplitudeMouthService, MouthDrive, defaultReducedMotion } from './vn/voice/amplitude-mouth.service';
 import { SpeakingDetector } from './vn/voice/speaking';
-import { CharacterPackService } from './vn/character-pack.service';
+import { CharacterFrames, CharacterPackService, framesOf, parseFrames } from './vn/character-pack.service';
+import { CharacterPicture, CharacterPictureService } from './vn/character-picture.service';
 import { DEFAULT_EXPRESSION, Expression, expressionForEvent } from './vn/expression';
 
 /**
@@ -32,6 +33,15 @@ export const NEUTRAL_SILHOUETTE_URL =
       '<path d="M24 152c0-32 25-50 56-50s56 18 56 50z" fill="#8a8a97"/>' +
       '</svg>',
   );
+
+/**
+ * My character's pictures, sent along with a visual-novel call. The homeserver
+ * lets nobody read another member's account data, where the sticker pack is
+ * registered, so without this the other side could only ever show my avatar.
+ */
+export const CALL_FRAMES_KEY = 'net.hugmesh.vn.frames';
+
+const SILHOUETTE: CharacterPicture = { url: NEUTRAL_SILHOUETTE_URL, face: null };
 
 /** The newest room message, projected into the stage's VN dialogue box. */
 export interface DialogueLine {
@@ -110,6 +120,7 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly mouth = inject(AmplitudeMouthService);
   private readonly packs = inject(CharacterPackService);
+  private readonly pictures = inject(CharacterPictureService);
   private readonly sceneStateSvc = inject(VnSceneStateService);
   // Optional: each exists only in its own mode's template branch.
   @ViewChild('local') localVideo?: ElementRef<HTMLVideoElement>;
@@ -159,14 +170,16 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
   /** Joined-member roster: display/screen-reader names + avatar fallbacks. */
   private readonly members = signal<Map<string, RoomMember>>(new Map());
   /** Resolved sprite image per userId (sticker → avatar → silhouette). */
-  private readonly images = signal<Record<string, string>>({});
+  private readonly images = signal<Record<string, CharacterPicture>>({});
   /** Live expression per userId, derived from their latest message (B2 rules). */
   private readonly expressions = signal<Record<string, Expression>>({});
   /** The `userId|expression` key each userId's image was resolved for, so a new
    *  expression re-picks the frame but a same-key tick never refetches. */
   private readonly resolvedImageKey = new Map<string, string>();
-  /** blob: object URLs we created and must revoke on destroy. */
-  private objectUrls: string[] = [];
+  /** The pictures each remote member sent with the call. */
+  private readonly sentFrames = new Map<string, CharacterFrames>();
+  /** Every picture loaded so far, by mxc; their URLs are revoked on destroy. */
+  private readonly loaded = new Map<string, Promise<CharacterPicture | null>>();
 
   /** ONE AudioContext for both analysers (one analyser per stream via drive()). */
   private audioCtx?: AudioContext;
@@ -284,7 +297,8 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
     this.cleanup();
     // The sprite images may still be on screen through hangup/redial, so their
     // object URLs are only released when the view itself goes away.
-    for (const url of this.objectUrls.splice(0)) URL.revokeObjectURL(url);
+    for (const picture of this.loaded.values()) void picture.then((p) => p && URL.revokeObjectURL(p.url));
+    this.loaded.clear();
   }
 
   private newPc(): RTCPeerConnection {
@@ -331,7 +345,8 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
     await this.media();
     const offer = await this.pc.createOffer();
     await this.pc.setLocalDescription(offer);
-    await this.matrix.sendEvent(this.room()!.roomId, 'm.call.invite', { call_id: this.callId, offer });
+    await this.matrix.sendEvent(this.room()!.roomId, 'm.call.invite',
+      { call_id: this.callId, offer, ...(await this.myFrames()) });
   }
 
   async join(): Promise<void> {
@@ -343,7 +358,8 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
     await this.flushCandidates();
     const answer = await this.pc.createAnswer();
     await this.pc.setLocalDescription(answer);
-    await this.matrix.sendEvent(this.room()!.roomId, 'm.call.answer', { call_id: this.callId, answer });
+    await this.matrix.sendEvent(this.room()!.roomId, 'm.call.answer',
+      { call_id: this.callId, answer, ...(await this.myFrames()) });
     this.state.set('calling');
   }
 
@@ -377,8 +393,10 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
       if (e.type === 'm.call.invite' && this.state() === 'idle') {
         this.callId = e.content.call_id; this.pendingOffer = e.content.offer; this.state.set('ringing');
         this.remoteUserId.set(e.sender);
+        this.receiveFrames(e.sender, e.content);
       } else if (e.type === 'm.call.answer' && this.pc) {
         this.remoteUserId.set(e.sender);
+        this.receiveFrames(e.sender, e.content);
         await this.pc.setRemoteDescription(e.content.answer); await this.flushCandidates();
       } else if (e.type === 'm.call.candidate') {
         this.remoteCands.push(e.content.candidate);
@@ -469,11 +487,13 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
 
   private toStageParticipant(userId: string, speaking: boolean, openness: number): StageParticipant {
     const member = this.members().get(userId);
+    const picture = this.images()[userId] ?? SILHOUETTE;
     return {
       userId,
       displayName: displayLabel(userId, member?.displayName),
       screenReaderName: member?.screenReaderName,
-      imgUrl: this.images()[userId] ?? NEUTRAL_SILHOUETTE_URL,
+      imgUrl: picture.url,
+      face: picture.face,
       speaking,
       openness,
       expression: this.expressions()[userId] ?? DEFAULT_EXPRESSION,
@@ -495,37 +515,53 @@ export class MatrixCallComponent implements OnInit, OnDestroy {
     const key = `${userId}|${expression}`;
     if (this.resolvedImageKey.get(userId) === key) return;
     this.resolvedImageKey.set(userId, key); // claim first: de-dupes concurrent ticks
-    const url = await this.resolveParticipantImage(userId, expression);
+    const picture = await this.resolveParticipantImage(userId, expression);
     if (this.resolvedImageKey.get(userId) !== key) return; // superseded meanwhile
-    this.images.update((m) => ({ ...m, [userId]: url }));
+    this.images.update((m) => ({ ...m, [userId]: picture }));
+  }
+
+  /** My character's pictures for the other side's stage (VN calls only). */
+  private async myFrames(): Promise<Record<string, CharacterFrames>> {
+    const me = this.me();
+    if (!me || this.mode() !== 'vn-voice') return {};
+    const frames = framesOf(await this.packs.resolveCharacterPack(me).catch(() => null));
+    return Object.keys(frames).length ? { [CALL_FRAMES_KEY]: frames } : {};
+  }
+
+  private receiveFrames(sender: string, content: Record<string, unknown> | null | undefined): void {
+    this.sentFrames.set(sender, parseFrames(content?.[CALL_FRAMES_KEY]));
+    this.resolvedImageKey.delete(sender);
   }
 
   /**
-   * The sprite-image FALLBACK CHAIN, mirroring hug-character-panel's primary
-   * path: ① the sender's MSC2545 `im.ponies.user_emotes` sticker frame for the
-   * current expression (CharacterPackService + authenticated blob object URL) →
-   * ② their Matrix avatar (roster, then profile; via mxcToHttp under
-   * fetchMediaObjectUrl — authenticated media needs the blob path, never a bare
-   * src) → ③ the neutral silhouette. Never throws, never returns ''.
+   * The sprite-image FALLBACK CHAIN: ① the picture for the current expression
+   * that this member sent with the call → ② their registered sticker pack (in
+   * practice only my own is readable) → ③ their Matrix avatar (roster, then
+   * profile) → ④ the neutral silhouette. Never throws.
    */
-  private async resolveParticipantImage(userId: string, expression: Expression): Promise<string> {
+  private async resolveParticipantImage(userId: string, expression: Expression): Promise<CharacterPicture> {
     try {
-      const pack = await this.packs.resolveCharacterPack(userId);
-      const image = this.packs.imageFor(pack, expression);
-      if (image) {
-        const url = await this.matrix.fetchMediaObjectUrl(image.url, { thumbnail: true, w: 160, h: 160, method: 'scale' });
-        if (url) { this.objectUrls.push(url); return url; }
-      }
+      const sent = this.sentFrames.get(userId);
+      const frame = sent?.[expression] ?? sent?.neutral
+        ?? this.packs.imageFor(await this.packs.resolveCharacterPack(userId), expression)?.url;
+      const picture = frame && await this.picture(frame, 'scale');
+      if (picture) return picture;
     } catch { /* fall through to the avatar */ }
     try {
-      let avatar = this.members().get(userId)?.avatarUrl;
-      if (!avatar) avatar = (await this.matrix.getProfile(userId)).avatarUrl;
-      if (avatar) {
-        const url = await this.matrix.fetchMediaObjectUrl(avatar, { thumbnail: true, w: 160, h: 160, method: 'crop' });
-        if (url) { this.objectUrls.push(url); return url; }
-      }
+      const avatar = this.members().get(userId)?.avatarUrl || (await this.matrix.getProfile(userId)).avatarUrl;
+      const picture = avatar && await this.picture(avatar, 'crop');
+      if (picture) return picture;
     } catch { /* fall through to the silhouette */ }
-    return NEUTRAL_SILHOUETTE_URL;
+    return SILHOUETTE;
+  }
+
+  /** Each picture is fetched once per call view, however often a face returns. */
+  private picture(mxc: string, method: 'scale' | 'crop'): Promise<CharacterPicture | null> {
+    let picture = this.loaded.get(mxc);
+    if (!picture) {
+      this.loaded.set(mxc, picture = this.pictures.load(mxc, method));
+    }
+    return picture;
   }
 
   /** Feed the LOCAL mic stream into its own analyser → mouth drive. */

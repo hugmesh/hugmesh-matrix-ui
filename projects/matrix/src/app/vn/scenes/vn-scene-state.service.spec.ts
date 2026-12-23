@@ -219,7 +219,7 @@ describe('VnSceneStateService', () => {
     expect(ok).toBeTrue();
     expect(matrix.setStateEvent).toHaveBeenCalledWith('!room:snap', VN_SCENE_STATE_TYPE, {
       sceneId: 'vn_scene_castle_hall',
-      props: [{ propId: 'vn_prop_banner', x: 0.5, y: 0.2, scale: 1.4 }],
+      props: [{ propId: 'vn_prop_banner', x: '0.5', y: '0.2', scale: '1.4' }],
     });
   });
 
@@ -229,7 +229,9 @@ describe('VnSceneStateService', () => {
       props: [{ propId: 'p', x: 5, y: -1, scale: 99 }],
     });
     const content = matrix.setStateEvent.calls.mostRecent().args[2] as VnSceneState;
-    expect(content.props[0]).toEqual({ propId: 'p', x: 1, y: 0, scale: 4 });
+    expect(content.props[0]).toEqual({ propId: 'p', x: '1', y: '0', scale: '4' } as never);
+    // Matrix refuses an event holding a fraction, so numbers go out as text…
+    expect(parseVnSceneState(content)!.props[0]).toEqual({ propId: 'p', x: 1, y: 0, scale: 4 }); // …and come back
   });
 
   it('FAIL-SOFT write: a rejected PUT (e.g. power level) resolves false, never throws', async () => {

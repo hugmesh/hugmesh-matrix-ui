@@ -60,6 +60,13 @@ const MIN_PROP_SCALE = 0.05;
  */
 export const MAX_PROPS = 32;
 
+/** A number written as text, which is how fractions travel (see setSceneState),
+ *  or as a plain number. */
+function fraction(raw: unknown, fallback: number): number {
+  const value = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
 /**
  * Parse a raw `net.hugmesh.vn.scene` state-event content into a
  * {@link VnSceneState}. Tolerant/fail-soft — the content comes from OTHER room
@@ -84,11 +91,9 @@ export function parseVnSceneState(raw: unknown): VnSceneState | null {
     if (typeof p?.['propId'] !== 'string' || p['propId'].length === 0) {
       continue;
     }
-    const x = typeof p['x'] === 'number' && Number.isFinite(p['x']) ? clamp(p['x'], 0, 1) : 0.5;
-    const y = typeof p['y'] === 'number' && Number.isFinite(p['y']) ? clamp(p['y'], 0, 1) : 0.5;
-    const scale = typeof p['scale'] === 'number' && Number.isFinite(p['scale'])
-      ? clamp(p['scale'], MIN_PROP_SCALE, MAX_PROP_SCALE)
-      : 1;
+    const x = clamp(fraction(p['x'], 0.5), 0, 1);
+    const y = clamp(fraction(p['y'], 0.5), 0, 1);
+    const scale = clamp(fraction(p['scale'], 1), MIN_PROP_SCALE, MAX_PROP_SCALE);
     props.push({ propId: p['propId'], x, y, scale });
   }
   return { sceneId, props };
@@ -97,7 +102,7 @@ export function parseVnSceneState(raw: unknown): VnSceneState | null {
 /**
  * Reads/writes the SHARED per-room VN scene as the room state event
  * {@link VN_SCENE_STATE_TYPE} (content `{"sceneId": string|null, "props":
- * [{"propId","x","y","scale"}]}`, x/y normalized 0..1) via the existing
+ * [{"propId","x","y","scale"}]}`, x/y normalized 0..1, written as text) via the existing
  * {@link MatrixService.getStateEvent}/{@link MatrixService.setStateEvent}
  * thin CS-API wrappers (GET/PUT `/_matrix/client/v3/rooms/{roomId}/state/
  * {type}/{stateKey}` through the BFF hsproxy, cookie auth). Because it is room
@@ -163,7 +168,10 @@ export class VnSceneStateService {
     const normalized = parseVnSceneState(state) ?? { sceneId: null, props: [] };
     const content = {
       sceneId: normalized.sceneId,
-      props: normalized.props.map((p) => ({ propId: p.propId, x: p.x, y: p.y, scale: p.scale })),
+      // As text: Matrix refuses an event that holds a fraction (M_BAD_JSON).
+      props: normalized.props.map((p) => ({
+        propId: p.propId, x: String(p.x), y: String(p.y), scale: String(p.scale),
+      })),
     };
     try {
       await this.matrix.setStateEvent(roomId, VN_SCENE_STATE_TYPE, content);

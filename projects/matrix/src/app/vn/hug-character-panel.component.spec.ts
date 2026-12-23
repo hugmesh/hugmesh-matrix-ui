@@ -3,7 +3,8 @@ import { signal, WritableSignal } from '@angular/core';
 import { HugCharacterPanelComponent } from './hug-character-panel.component';
 import { CharacterPackService, UserEmotesPack } from './character-pack.service';
 import { SvgRigService } from './services/svg-rig.service';
-import { MatrixService } from '../matrix.service';
+import { CharacterPicture, CharacterPictureService } from './character-picture.service';
+import { FacedPicture } from './util/face-map';
 import { VnCharacter } from './models/vn-character';
 import { PartManifest } from './models/vn-manifest';
 import { VoicePlaybackService, SpeakSession } from './voice/voice-playback.service';
@@ -17,9 +18,14 @@ const PACK: UserEmotesPack = {
   },
 };
 
-class MatrixStub {
-  fetchMediaObjectUrl = jasmine.createSpy('fetchMediaObjectUrl')
-    .and.callFake((mxc: string) => Promise.resolve(`blob:${mxc}`));
+const FACE: FacedPicture = {
+  aspect: 1, face: { mouth: [0.4, 0.4, 0.2, 0.02], eyes: [], line: '#112233', skin: null },
+};
+
+class PicturesStub {
+  face: FacedPicture | null = FACE;
+  load = jasmine.createSpy('load')
+    .and.callFake((mxc: string): Promise<CharacterPicture | null> => Promise.resolve({ url: `blob:${mxc}`, face: this.face }));
 }
 
 /**
@@ -77,14 +83,14 @@ class RigStub {
 describe('HugCharacterPanelComponent', () => {
   let fixture: ComponentFixture<HugCharacterPanelComponent>;
   let component: HugCharacterPanelComponent;
-  let matrix: MatrixStub;
+  let pictures: PicturesStub;
   let packs: PackStub;
   let rig: RigStub;
   let voice: VoiceStub;
   let capture: CaptureStub;
 
   beforeEach(async () => {
-    matrix = new MatrixStub();
+    pictures = new PicturesStub();
     packs = new PackStub();
     rig = new RigStub();
     voice = new VoiceStub();
@@ -92,7 +98,7 @@ describe('HugCharacterPanelComponent', () => {
     await TestBed.configureTestingModule({
       imports: [HugCharacterPanelComponent],
       providers: [
-        { provide: MatrixService, useValue: matrix },
+        { provide: CharacterPictureService, useValue: pictures },
         { provide: CharacterPackService, useValue: packs },
         { provide: SvgRigService, useValue: rig },
         { provide: VoicePlaybackService, useValue: voice },
@@ -163,7 +169,7 @@ describe('HugCharacterPanelComponent', () => {
     await settle();
 
     expect(packs.resolveCharacterPack).toHaveBeenCalledWith('@aria:test');
-    expect(matrix.fetchMediaObjectUrl).toHaveBeenCalledWith('mxc://snap/hap', jasmine.anything());
+    expect(pictures.load).toHaveBeenCalledWith('mxc://snap/hap');
     const el = img();
     expect(el).toBeTruthy();
     expect(el!.getAttribute('src')).toBe('blob:mxc://snap/hap');
@@ -190,7 +196,7 @@ describe('HugCharacterPanelComponent', () => {
     component.expression = 'smug'; // not in the pack
     component.ownerId = '@aria:test';
     await settle();
-    expect(matrix.fetchMediaObjectUrl).toHaveBeenCalledWith('mxc://snap/neu', jasmine.anything());
+    expect(pictures.load).toHaveBeenCalledWith('mxc://snap/neu');
     expect(img()!.getAttribute('src')).toBe('blob:mxc://snap/neu');
   });
 
@@ -331,124 +337,62 @@ describe('HugCharacterPanelComponent', () => {
   });
 
   describe('amplitude mouth overlay', () => {
-    it('DRAWABLE: shows the overlay while speaking and its open-height SCALES with openness', async () => {
+    async function speakAt(openness: number): Promise<void> {
+      if (!component.speaking()) {
+        await component.speak();
+      }
+      component.openness.set(openness);
+      fixture.detectChanges();
+    }
+
+    it('opens on the mouth the sticker names, further the louder it speaks', async () => {
       voice.enabled = true;
-      await mountDrawable();
+      await mountSticker();
+      expect(mouthShape()).toBeNull(); // its own drawn mouth, shut
 
-      // Not speaking yet → no overlay.
-      expect(mouthOverlay()).toBeNull();
-
-      await component.speak();
-      fixture.detectChanges();
-
-      expect(component.speaking()).toBeTrue();
-      const overlay = mouthOverlay();
-      expect(overlay).toBeTruthy();
-
-      // Drive the session openness up → the ellipse ry grows.
-      voice.session!.openness.set(0);
-      component['opennessSignal'].set(0);
-      fixture.detectChanges();
-      const closedRy = Number(mouthShape()!.getAttribute('ry'));
-
-      component['opennessSignal'].set(1); // fully open
-      fixture.detectChanges();
-      const openRy = Number(mouthShape()!.getAttribute('ry'));
-
-      expect(openRy).toBeGreaterThan(closedRy);
-      expect(closedRy).toBe(0); // openness 0 → mouth closed
-      expect(openRy).toBeGreaterThan(0);
-
+      await speakAt(0.4);
+      const half = Number(mouthShape()!.getAttribute('ry'));
+      expect(Number(mouthShape()!.getAttribute('cx'))).toBeCloseTo(0.5);
+      await speakAt(1);
+      expect(Number(mouthShape()!.getAttribute('ry'))).toBeGreaterThan(half);
+      await speakAt(0); // reduced motion pins it to 0
+      expect(mouthShape()).toBeNull();
       component.stopSpeaking();
     });
 
-    it('★ LAYOUT: overlay is absolutely positioned OVER the portrait (stage is the positioning context)', async () => {
+    it('lies exactly over the portrait', async () => {
       voice.enabled = true;
-      await mountDrawable();
-      await component.speak();
-      fixture.detectChanges();
-
-      // Attach to the document so the component stylesheet resolves via getComputedStyle.
+      await mountSticker();
       document.body.appendChild(fixture.nativeElement);
       try {
-        const stage = fixture.nativeElement.querySelector('.character-stage') as HTMLElement;
-        const overlay = mouthOverlay() as unknown as HTMLElement;
-        expect(stage).toBeTruthy();
-        expect(overlay).toBeTruthy();
-        // Without these the inline left/top offsets are inert and the overlay drops
-        // into normal flow BELOW the portrait instead of layering over the mouth.
-        expect(getComputedStyle(stage).position).toBe('relative');
-        expect(getComputedStyle(overlay).position).toBe('absolute');
+        const [a, b] = [img()!, mouthOverlay()!].map((el) => el.getBoundingClientRect());
+        expect([b.left, b.top, b.width, b.height]).toEqual([a.left, a.top, a.width, a.height]);
       } finally {
         document.body.removeChild(fixture.nativeElement);
-        component.stopSpeaking();
       }
     });
 
-    it('STICKER-pack character shows NO overlay (static baked-in mouth), even while speaking', async () => {
+    it('never guesses a mouth: a picture that names none bobs instead', async () => {
       voice.enabled = true;
+      pictures.face = null;
       await mountSticker();
-
-      expect(img()).toBeTruthy();
-      await component.speak();
-      fixture.detectChanges();
-
-      // Speaking may be true, but a sticker-pack full-face mxc gets no mouth overlay.
-      expect(component.showMouth()).toBeFalse();
+      await speakAt(1);
       expect(mouthOverlay()).toBeNull();
-
+      const stage = fixture.nativeElement.querySelector('.character-stage') as HTMLElement;
+      expect(parseFloat(stage.style.translate.split(' ')[1])).toBeLessThan(0);
       component.stopSpeaking();
     });
 
-    it('reduced-motion behaviour: a session whose openness stays 0 keeps the mouth static/closed', async () => {
-      // The service pins openness to 0 under reduced motion; here the session's
-      // openness never rises, so the overlay renders but stays fully closed.
-      voice.enabled = true;
-      await mountDrawable();
-
-      await component.speak();
-      // Simulate the reduced-motion drive: openness pinned at 0.
-      voice.session!.openness.set(0);
-      component['opennessSignal'].set(0);
-      fixture.detectChanges();
-
-      expect(mouthOverlay()).toBeTruthy(); // overlay present
-      expect(Number(mouthShape()!.getAttribute('ry'))).toBe(0); // but closed (static)
-
-      component.stopSpeaking();
-    });
-
-    it('★ XSS BOUNDARY: the overlay is a SEPARATE sibling — NOT injected into the character <img>/SVG', async () => {
-      voice.enabled = true;
-      await mountDrawable();
-      await component.speak();
-      fixture.detectChanges();
-
-      const image = img()!;
-      const overlay = mouthOverlay()!;
-
-      // The character is still a plain <img> with a data: SVG src; it has no child
-      // nodes and no injected <ellipse>/<script> markup.
-      expect(image.tagName.toLowerCase()).toBe('img');
-      expect(image.getAttribute('src')!.startsWith('data:image/svg+xml')).toBeTrue();
-      expect(image.innerHTML).toBe(''); // <img> is a void element — nothing composed inside
-      expect(image.contains(overlay)).toBeFalse(); // overlay is a SIBLING, not a child
-
-      // The overlay is a sibling under the stage, alongside (not inside) the <img>.
-      const stage = fixture.nativeElement.querySelector('.character-stage');
-      expect(stage.contains(image)).toBeTrue();
-      expect(stage.contains(overlay)).toBeTrue();
-
-      // The sanitized composed SVG (the data: URL) never receives the overlay's
-      // <ellipse>: the ellipse lives in the DOM overlay, never in the <img> source.
-      expect(image.getAttribute('src')).not.toContain('ellipse');
-
-      component.stopSpeaking();
+    it('★ XSS BOUNDARY: the overlay is a sibling of the <img>, never inside it', async () => {
+      await mountSticker();
+      expect(img()!.tagName.toLowerCase()).toBe('img');
+      expect(img()!.innerHTML).toBe('');
+      expect(img()!.contains(mouthOverlay()!)).toBeFalse();
     });
 
     it('the overlay is decorative: aria-hidden + not focusable', async () => {
       voice.enabled = true;
-      await mountDrawable();
+      await mountSticker();
       await component.speak();
       fixture.detectChanges();
 

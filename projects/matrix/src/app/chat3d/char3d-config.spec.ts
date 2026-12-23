@@ -95,6 +95,20 @@ describe('parseChar3dConfig (§3 server-validation mirror, untrusted input)', ()
     expect(parsed.head.snoutLength).toBe(1);
   });
 
+  it('ACCEPTS the five body sliders the server writes into every saved character', () => {
+    const body = { archetype: 'canid', build: 0.5, height: 1, curve: 0.2, top: 2, legs: 0.5, arms: -1, limb: 'x' };
+    expect(parseChar3dConfig(validConfig({ body }))!.body)
+      .toEqual({ archetype: 'canid', build: 0.5, height: 1, curve: 0.2, top: 1, legs: 0.5, arms: 0, limb: 0.5 });
+  });
+
+  it('keeps the face adjustments, clamped, and drops what it does not know', () => {
+    const rig = {
+      jaw: { offset: [0, 9, -9], scale: [1, 1, 9] }, eye_l: { scale: [1, 'x', 1] }, spine: { offset: [0, 0, 0] },
+    };
+    expect(parseChar3dConfig(validConfig({ rig }))!.rig).toEqual({ jaw: { offset: [0, 0.12, -0.12], scale: [1, 1, 1.8] } });
+    expect('rig' in parseChar3dConfig(validConfig({ rig: [] }))!).toBeFalse();
+  });
+
   it('non-finite / non-number numerics fall back to their defaults', () => {
     const parsed = parseChar3dConfig(validConfig({
       body: { archetype: 'felid', build: Number.NaN, height: 'tall' },
