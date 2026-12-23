@@ -10,8 +10,10 @@
 //    the claim/visibility/release verbs are asserted on the REQUESTS they send
 //    (captured by the same fulfilment), never on a fabricated echo.
 //
-// The third mesh surface — the room-settings bridge toggle — is not covered
-// here yet; see mesh-bridge.feature's header.
+//  * ROOM SETTINGS — the bridge section renders the room's seeded state
+//    (m.room.power_levels + net.hugmesh.mesh.bridge) and gates its controls on
+//    the caller's power level; the save is asserted on the state PUT and the
+//    bridge-bot invite it sends (captured by the same fulfilment).
 //
 // The node id in every fixture is a radio's SELF-REPORTED identity — that is
 // the point of the caution copy these steps assert.
@@ -319,4 +321,158 @@ Then('the release reached the BFF naming the active device', async ({}) => {
   const del = meshWrites.find((w) => w.method === 'DELETE');
   expect(del, 'a DELETE to /bff/user/mesh-devices/{id}').toBeTruthy();
   expect(del!.path.endsWith(`/mesh-devices/${ACTIVE_DEVICE_ID}`)).toBeTruthy();
+});
+
+// ───────────────────────── room settings → Mesh bridge (LoRa) ─────────────────────────
+
+const SETTINGS_ROOM = '!mesh-settings:tenant-a.test';
+/** The room's moderator in the deny fixture (the caller is NOT listed there). */
+const ROOM_MODERATOR = '@room-mod:tenant-a.test';
+/** The bridge bot the save invites, on the caller's OWN homeserver (from whoami). */
+const BRIDGE_BOT = '@meshbridge:tenant-a.test';
+/** The room's saved bridge state the fixtures seed. */
+const SAVED_BRIDGE = { enabled: true, device: BRIDGE_DEVICE, meshChannel: BRIDGE_CHANNEL };
+const MESH_BRIDGE_TYPE = 'net.hugmesh.mesh.bridge';
+
+/** Homeserver WRITES captured off the seeded room-settings route (state PUTs and
+ *  invites), so the save assertions read what the page actually sent. */
+let roomWrites: MeshWrite[] = [];
+
+/** The room's full state (GET /rooms/{id}/state): name, creator, and a
+ *  power-levels event whose `users` map decides the caller's level. */
+function settingsRoomState(users: Record<string, number>): Record<string, unknown>[] {
+  const stateEvent = (type: string, content: Record<string, unknown>, stateKey = '') => ({
+    type,
+    state_key: stateKey,
+    content,
+    sender: ROOM_MODERATOR,
+    room_id: SETTINGS_ROOM,
+    event_id: `$state-${type}-${stateKey || 'room'}`,
+    origin_server_ts: 1000,
+  });
+  return [
+    stateEvent('m.room.create', { creator: ROOM_MODERATOR }),
+    stateEvent('m.room.name', { name: 'Basecamp radio room' }),
+    stateEvent('m.room.join_rules', { join_rule: 'invite' }),
+    stateEvent('m.room.member', { membership: 'join', displayname: 'Room Mod' }, ROOM_MODERATOR),
+    stateEvent('m.room.member', { membership: 'join', displayname: 'Alice' }, SEEDED_ALICE),
+    stateEvent('m.room.power_levels', {
+      users,
+      users_default: 0,
+      events: { [MESH_BRIDGE_TYPE]: 50 },
+      events_default: 0,
+      state_default: 50,
+    }),
+    stateEvent(MESH_BRIDGE_TYPE, SAVED_BRIDGE),
+  ];
+}
+
+async function openBridgedRoomSettings(page: Page, users: Record<string, number>): Promise<void> {
+  roomWrites = [];
+  await page.route('**/_matrix/**', async (route) => {
+    const req = route.request();
+    const url = req.url();
+    const method = req.method();
+    if ((method === 'PUT' || method === 'POST') && /\/rooms\/[^/]+\/(state|invite)(\/|$)/.test(url)) {
+      // Capture every room write (state PUT, invite) verbatim — the save
+      // assertions read what the page SENT. The fulfilment answers like a
+      // homeserver that accepted it.
+      let body: unknown = null;
+      try {
+        body = req.postDataJSON();
+      } catch {
+        body = null;
+      }
+      roomWrites.push({ method, path: decodeURIComponent(new URL(url).pathname), body });
+      return fulfillJson(route, method === 'PUT' ? { event_id: '$written' } : {});
+    }
+    if (url.includes('/account/whoami')) return fulfillJson(route, { user_id: SEEDED_ALICE });
+    if (/\/rooms\/[^/]+\/state(\?|$)/.test(url)) return fulfillJson(route, settingsRoomState(users));
+    // One state event: only the bridge's canonical type is set; every other
+    // type (chat3d, legacy bridge generations) is unset, as a homeserver says.
+    if (url.includes('/state/')) {
+      if (decodeURIComponent(url).includes(`/state/${MESH_BRIDGE_TYPE}/`)) return fulfillJson(route, SAVED_BRIDGE);
+      return fulfillJson(route, { errcode: 'M_NOT_FOUND', error: 'Event not found' }, 404);
+    }
+    return fulfillJson(route, {});
+  });
+  await page.goto(`/rooms/${encodeURIComponent(SETTINGS_ROOM)}/settings`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('room-settings')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('mesh-bridge')).toBeVisible({ timeout: 15_000 });
+}
+
+When(
+  '{string} opens the settings of a bridged room as a room moderator',
+  async ({ page }, _username: string) => {
+    await openBridgedRoomSettings(page, { [ROOM_MODERATOR]: 100, [SEEDED_ALICE]: 50 });
+  },
+);
+
+When(
+  '{string} opens the settings of a bridged room as a plain member',
+  async ({ page }, _username: string) => {
+    // The caller is absent from `users`, so users_default (0) applies.
+    await openBridgedRoomSettings(page, { [ROOM_MODERATOR]: 100 });
+  },
+);
+
+Then("the mesh bridge section shows the room's saved bridge state", async ({ page }) => {
+  // No interaction before these: the loaded state must render on its own.
+  await expect(page.getByTestId('input-mesh-enabled')).toBeChecked({ timeout: 15_000 });
+  await expect(page.getByTestId('input-mesh-device')).toHaveValue(BRIDGE_DEVICE, { timeout: 15_000 });
+  await expect(page.getByTestId('input-mesh-channel')).toHaveValue(String(BRIDGE_CHANNEL), { timeout: 15_000 });
+});
+
+Then('the mesh bridge controls are offered with no power-level lock', async ({ page }) => {
+  for (const id of ['input-mesh-enabled', 'input-mesh-device', 'input-mesh-channel', 'btn-save-mesh']) {
+    await expect(page.getByTestId(id), `${id} must be offered to a moderator`).toBeEnabled({ timeout: 15_000 });
+  }
+  await expect(page.getByTestId('mesh-locked-help')).toHaveCount(0);
+});
+
+Then('the mesh bridge controls are locked with the power-level reason', async ({ page }) => {
+  const help = page.getByTestId('mesh-locked-help');
+  await expect(help).toBeVisible({ timeout: 15_000 });
+  await expect(help).toContainText('below what changing the mesh bridge requires');
+  for (const id of ['input-mesh-enabled', 'input-mesh-device', 'input-mesh-channel', 'btn-save-mesh']) {
+    const control = page.getByTestId(id);
+    await expect(control, `${id} must be locked for a plain member`).toBeDisabled();
+    // Never a bare disabled control: each one is described by the WHY.
+    await expect(control).toHaveAttribute('aria-describedby', /\brs-mesh-locked-help\b/);
+  }
+});
+
+When(
+  '{string} moves the bridge to mesh channel {int} and saves',
+  async ({ page }, _username: string, channel: number) => {
+    await page.getByTestId('input-mesh-channel').fill(String(channel));
+    await page.getByTestId('btn-save-mesh').click();
+    await expect(page.getByTestId('room-settings-status')).toContainText('Mesh bridge settings saved', {
+      timeout: 15_000,
+    });
+  },
+);
+
+Then(
+  'the bridge state write reached the homeserver carrying channel {int}',
+  async ({}, channel: number) => {
+    const put = roomWrites.find((w) => w.method === 'PUT' && w.path.includes(`/state/${MESH_BRIDGE_TYPE}`));
+    expect(put, `a PUT of ${MESH_BRIDGE_TYPE}`).toBeTruthy();
+    expect(put!.path).toContain(`/rooms/${SETTINGS_ROOM}/state/${MESH_BRIDGE_TYPE}`);
+    // The unchanged fields travel with the changed one.
+    expect(put!.body).toEqual({ enabled: true, device: BRIDGE_DEVICE, meshChannel: channel });
+  },
+);
+
+Then("the bridge bot was invited from the caller's own homeserver", async ({}) => {
+  const invite = roomWrites.find((w) => w.method === 'POST' && w.path.endsWith('/invite'));
+  expect(invite, 'a POST to /rooms/{id}/invite').toBeTruthy();
+  expect(invite!.path).toContain(`/rooms/${SETTINGS_ROOM}/invite`);
+  expect(invite!.body).toEqual({ user_id: BRIDGE_BOT });
+});
+
+Then('no mesh bridge write has reached the homeserver', async ({}) => {
+  // The loaded state rendered above (the ordering oracle that the seeded route
+  // was live); with every control disabled, nothing may have been written.
+  expect(roomWrites, 'a plain member must send no mesh-bridge write').toEqual([]);
 });

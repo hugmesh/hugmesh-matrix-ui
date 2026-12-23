@@ -1,4 +1,4 @@
-# Pull-request CI: install, unit tests (Karma, ChromeHeadlessCI) and the production build.
+# Pull-request CI: install, unit tests (Karma, ChromeHeadlessCI), the production build and the offline e2e set.
 # Added by hugmesh-generator#954: this repo had no workflow that runs on a pull request, so a PR could
 # merge on review alone onto a main that does not build or pass its tests.
 #
@@ -66,3 +66,54 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
+
+  # The offline Playwright/Gherkin set (e2e/, `not @cluster`): scenarios that seed
+  # every server answer by route-fulfilment, so they need the built remote and a
+  # browser but no homeserver or BFF. Serves dist/matrix/browser with an SPA
+  # fallback, exactly as e2e/README.md's "Actually EXECUTING the offline set
+  # locally" describes. The config's html reporter and outputDir point at
+  # /work/results (the GitLab container's path), so this run overrides both.
+  #
+  # Runs inside the same Playwright image the GitLab e2e:bdd job uses, pinned to
+  # e2e/package.json's Playwright version: its Chromium is already installed,
+  # and Playwright 1.55 refuses to install one on the hosted image's newer Ubuntu.
+  e2e:
+    name: E2E offline scenarios (npm run bdd)
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.55.1-jammy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            e2e/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:matrix
+      - name: Install the e2e suite
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund
+      - name: Serve the built remote
+        run: |
+          node e2e/scripts/serve-spa.mjs dist/matrix/browser 8099 &
+          for i in $(seq 1 30); do
+            node -e "fetch('http://127.0.0.1:8099/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && exit 0
+            sleep 1
+          done
+          echo "::error::the built remote did not come up on :8099"
+          exit 1
+      - name: Run the offline scenarios
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: http://127.0.0.1:8099
+        run: |
+          npx bddgen
+          npx playwright test --reporter=list --output="$RUNNER_TEMP/e2e-results"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: ${{ runner.temp }}/e2e-results
+          retention-days: 7

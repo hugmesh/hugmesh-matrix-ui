@@ -212,6 +212,13 @@ domain-lock helptext, access gating, a11y) are not tagged and run offline.
     REQUESTS they send to `/bff/user/mesh-devices`. A malformed node id is refused
     client-side and sends nothing, with the valid claim right after it as the
     ordering oracle.
+  - Room settings' Mesh bridge section, gated on the caller's power level. A room
+    moderator sees the room's saved bridge state with no interaction first, the
+    controls are offered, and a save sends the state PUT (unchanged fields
+    included) and the bridge-bot invite on the caller's own homeserver. A plain
+    member sees the same loaded state (the ordering oracle that the room's state
+    was read), every control is disabled and described by the power-level reason,
+    and nothing is written.
 ## Sibling harness: face-track e2e (`npm run e2e:face`)
 
 The chat3d **camera face-tracking pipeline** has its own runner under
@@ -226,16 +233,6 @@ loopback asset server, not the app UI.
 
 ## Known e2e gaps
 
-- **Meshtastic LoRa-mesh bridge — the ROOM-SETTINGS toggle** (see the main
-  [README](../README.md#meshtastic-lora-mesh-bridge-rooms-timeline-my-devices)). The
-  other two surfaces have offline coverage in `features/rooms/mesh-bridge.feature`;
-  the room-settings bridge section does not yet. The app defect that blocked it is
-  fixed: `room-settings.component` used to render `name`, `topic`, `meshEnabled`,
-  `meshDevice` and `meshChannel` from plain fields assigned after `await`ing
-  `MatrixService`'s raw `fetch`, so nothing re-rendered the page after the load and
-  a room moderator saw the section power-LOCKED. Those fields are now signals, and
-  the unit spec `room-settings.load-render.spec.ts` covers the render. Still to do:
-  the allow/deny power-level pair as a scenario here.
 - **Meshtastic LoRa-mesh bridge — a real radio round-trip.** No bridge appservice is
   deployed anywhere, so "a message leaves this room and comes back over LoRa" cannot
   be scripted. The seeded fixtures prove how the client renders that provenance, never
@@ -285,9 +282,12 @@ route-fulfilment halves need no homeserver, but they do need the real bundle:
 ```bash
 npm run build:matrix                      # repo root
 # serve dist/matrix/browser with an SPA fallback (deep routes like /settings,
-# /rooms must return index.html, not 404) on e.g. :8099
+# /rooms must return index.html, not 404) on e.g. :8099 — this does it:
+node e2e/scripts/serve-spa.mjs dist/matrix/browser 8099 &
 E2E_BASE_URL=http://127.0.0.1:8099 npx bddgen && npx playwright test
 ```
+
+The GitHub PR workflow (`.github/workflows/ci.yml`, job `e2e`) runs exactly this on every pull request, inside the `mcr.microsoft.com/playwright:v1.55.1-jammy` image.
 
 Two container-isms bite outside CI. The config's `html` reporter and `outputDir` are
 hardcoded to `/work/results/*`, so a local run needs `--reporter=list` and

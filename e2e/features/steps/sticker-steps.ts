@@ -26,6 +26,8 @@ const PUBLIC_ROOM = process.env.E2E_PUBLIC_ROOM ?? '!e2e-public:tenant-a.test';
 
 const SEEDED_ROOM = '!sticker-render:tenant-a.test';
 const SEEDED_ME = '@user-alice:tenant-a.test';
+/** The display name the seeded joined_members roster gives SEEDED_ME. */
+const SEEDED_ME_NAME = 'Alice';
 const STICKER_EVENT = '$sticker-render-1';
 const STICKER_BODY = 'smug expression';
 const STICKER_MXC = 'mxc://tenant-a.test/sticker-render-media';
@@ -78,7 +80,7 @@ async function seedStickerRoom(page: Page, withSticker: boolean): Promise<void> 
       return fulfillJson(route, { chunk: withSticker ? [stickerEvent()] : [], start: 's', end: '' });
     }
     if (url.includes('/joined_members')) {
-      return fulfillJson(route, { joined: { [SEEDED_ME]: { display_name: 'Alice' } } });
+      return fulfillJson(route, { joined: { [SEEDED_ME]: { display_name: SEEDED_ME_NAME } } });
     }
     if (url.includes('/relations')) return fulfillJson(route, { chunk: [] });
     if (url.includes('/sync')) {
@@ -112,10 +114,13 @@ Then('the sticker image renders in the timeline with an accessible label', async
   await expect(img).toBeVisible({ timeout: 15_000 });
   await expect(img).toHaveJSProperty('tagName', 'IMG');
   await expect(img).toHaveAttribute('src', /^blob:/);
-  // The accessible name carries the body AND the sender (stickerAlt()).
+  // The accessible name carries the body AND the sender (stickerAlt()). The
+  // sender is named by the display name the seeded roster gives it, not the raw
+  // mxid: the timeline resolves senders against the joined members.
   const alt = (await img.getAttribute('alt')) ?? '';
   expect(alt).toContain(STICKER_BODY);
-  expect(alt).toContain(SEEDED_ME);
+  expect(alt).toContain(`from ${SEEDED_ME_NAME}`);
+  expect(alt).not.toContain(SEEDED_ME);
 });
 
 Then('no duplicate plain-text row is shown for the sticker', async ({ page }) => {

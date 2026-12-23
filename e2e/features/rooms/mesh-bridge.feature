@@ -12,14 +12,14 @@ Feature: The Meshtastic LoRa-mesh bridge is visible and honest about what it can
   # /bff/user/mesh-devices rows are SEEDED via route-fulfilment (the same
   # pattern read-receipts.feature's offline half uses).
   #
-  # Two mesh surfaces stay UNCOVERED here, for different reasons (both listed in
-  # e2e/README.md's Known e2e gaps):
-  #   * a real radio round-trip — no bridge appservice is deployed anywhere yet,
-  #     so "a packet leaves this room and comes back over LoRa" is unscriptable.
-  #   * the room-settings bridge toggle — not scripted yet. The change-detection
-  #     defect that used to block it is fixed (the component's loaded fields are
-  #     signals; room-settings.load-render.spec.ts covers the render), so the
-  #     allow/deny power-level pair can now be added here.
+  # The room-settings bridge section is the third surface: its controls are
+  # power-level gated, and the room's state (m.room.power_levels plus the
+  # net.hugmesh.mesh.bridge event) is SEEDED the same way, so the allow/deny pair
+  # below needs no homeserver either.
+  #
+  # One mesh surface stays UNCOVERED here (listed in e2e/README.md's Known e2e
+  # gaps): a real radio round-trip — no bridge appservice is deployed anywhere
+  # yet, so "a packet leaves this room and comes back over LoRa" is unscriptable.
 
   # ── The timeline provenance badge ──
   # A room whose history holds ONE radio-bridged message (an @mesh-* sender
@@ -60,3 +60,34 @@ Feature: The Meshtastic LoRa-mesh bridge is visible and honest about what it can
     Then the visibility change reached the BFF carrying "friends"
     When "e2e-matrix" releases the active device
     Then the release reached the BFF naming the active device
+
+  # ── Room settings → Mesh bridge (LoRa) ──
+  # The section is gated on the caller's power level against the room's
+  # threshold for the net.hugmesh.mesh.bridge state event (moderator floor).
+  # Both scenarios seed the SAME bridged room (bridge on, device "basecamp",
+  # channel 5); only the caller's power level differs.
+  #
+  # ALLOW: a room moderator sees the loaded bridge state with no interaction
+  # first (the old change-detection defect showed defaults, power-locked, until
+  # some unrelated click), changes the channel, and saves. The write and the
+  # bridge-bot invite are asserted on the REQUESTS the page sent.
+  Scenario: a room moderator sees the room's bridge state and can change it
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the settings of a bridged room as a room moderator
+    Then the mesh bridge section shows the room's saved bridge state
+    And the mesh bridge controls are offered with no power-level lock
+    When "e2e-matrix" moves the bridge to mesh channel 3 and saves
+    Then the bridge state write reached the homeserver carrying channel 3
+    And the bridge bot was invited from the caller's own homeserver
+
+  # DENY: a plain member (power level 0) opens the same room. The loaded state
+  # renders first — that is the ordering oracle proving the room's state was
+  # read, so the lock below is the power-level gate and not unloaded defaults.
+  # Every control is disabled, each described by the WHY-helptext (never a bare
+  # disabled control), and nothing is written.
+  Scenario: a plain member sees the room's bridge state but cannot change it
+    Given "e2e-matrix" has a seeded session
+    When "e2e-matrix" opens the settings of a bridged room as a plain member
+    Then the mesh bridge section shows the room's saved bridge state
+    And the mesh bridge controls are locked with the power-level reason
+    And no mesh bridge write has reached the homeserver
