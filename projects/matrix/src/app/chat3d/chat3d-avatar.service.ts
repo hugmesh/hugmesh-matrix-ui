@@ -125,23 +125,11 @@ export function parseChat3dAvatarState(raw: unknown): Chat3dAvatarState | null {
     }
     return { mode, config: null, sticker, name };
   }
-  const config = parseChar3dConfig(fromText(obj['config']));
+  const config = parseChar3dConfig(obj['config']);
   if (!config) {
     return null;
   }
   return { mode: mode as Chat3dAvatarMode, config, sticker: null, name };
-}
-
-/** The character travels as JSON text; a plain object is accepted too. */
-function fromText(raw: unknown): unknown {
-  if (typeof raw !== 'string') {
-    return raw;
-  }
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -188,9 +176,7 @@ export class Chat3dAvatarService {
     const content = {
       v: 1,
       mode: normalized.mode,
-      // As text: Matrix refuses an event that holds a fraction (M_BAD_JSON), and
-      // every character has some, so as an object nobody's could be published.
-      config: normalized.config && JSON.stringify(normalized.config),
+      config: normalized.config,
       sticker: normalized.sticker,
       name: normalized.name,
     };

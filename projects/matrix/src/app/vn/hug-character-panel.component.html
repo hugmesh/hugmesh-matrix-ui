@@ -3,9 +3,9 @@
      re-announce the same name and turn the live-updating image into a landmark. -->
 <div class="character-panel" data-testid="character-panel"
      *ngIf="shown() && src() as imgSrc">
-  <!-- The portrait stage: the character <img> + its moving face as a SEPARATE
-       sibling element. A picture that does not say where its mouth is bobs. -->
-  <div class="character-stage" [style.translate]="bob()">
+  <!-- The portrait stage: the character <img> + (drawable only) the amplitude
+       mouth overlay as a SEPARATE sibling element. -->
+  <div class="character-stage">
     <!-- ALWAYS an <img> — a sticker mxc (blob:) or a sanitized composed SVG
          (data:). Never [innerHTML]/bypassSecurityTrustHtml: an <img>-rendered SVG
          is script-inert, which is the live-render XSS boundary. -->
@@ -13,9 +13,19 @@
          [src]="imgSrc" [attr.alt]="alt()"
          width="160" height="160" loading="lazy" decoding="async" draggable="false" />
 
-    <!-- The moving face is OUR OWN markup layered OVER the <img>, never injected
-         into the picture. Decorative; still under reduced motion. -->
-    <hug-mouth-overlay *ngIf="face() as f" [picture]="f" [src]="imgSrc" [openness]="openness()" />
+    <!-- AMPLITUDE MOUTH OVERLAY (B3 Wave A) — DRAWABLE path only, while speaking.
+         A GENERATED ellipse whose open-height scales with audio loudness. It is
+         OUR OWN trusted markup layered OVER the <img>, NOT injected into the
+         character SVG (the <img> XSS boundary stays intact). Decorative →
+         aria-hidden; reduced-motion pins openness to 0 so it stays closed/static. -->
+    <svg *ngIf="showMouth()" class="mouth-overlay" data-testid="mouth-overlay"
+         aria-hidden="true" focusable="false"
+         width="160" height="160" viewBox="0 0 160 160"
+         [style.left.px]="0" [style.top.px]="0">
+      <ellipse class="mouth-shape" data-testid="mouth-shape"
+               [attr.cx]="mouthLeftPx()" [attr.cy]="mouthTopPx()"
+               rx="11" [attr.ry]="mouthOpenPx()" />
+    </svg>
   </div>
 
   <!-- Voice controls: Speak (Wave A) + Record clip (Wave B). -->

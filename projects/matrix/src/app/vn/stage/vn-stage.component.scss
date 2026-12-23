@@ -65,10 +65,6 @@
   flex-direction: column;
   align-items: center;
   height: 72%;
-  // Its own width, not what is left up to the stage's edge: that shrank whoever
-  // stood on the right.
-  width: max-content;
-  max-width: 46%;
   transform: translateX(-50%);
   transition: transform t.$transition-base, filter t.$transition-base;
   will-change: transform;

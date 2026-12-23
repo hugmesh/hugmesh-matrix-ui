@@ -1,7 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { StageParticipant, VnStageComponent } from './vn-stage.component';
-import { FacedPicture } from '../util/face-map';
 import { SceneService, VnPropDef, VnSceneDef } from '../scenes/scene.service';
 
 const SCENES: VnSceneDef[] = [
@@ -29,11 +28,6 @@ class SceneStub {
     return def ? `assets/vn/scenes/${def.file}` : null;
   };
 }
-
-const FACE: FacedPicture = {
-  aspect: 0.5,
-  face: { mouth: [0.4, 0.3, 0.2, 0.02], eyes: [[0.35, 0.2, 0.1, 0.04], [0.55, 0.2, 0.1, 0.04]], line: '#112233', skin: '#ddaa88' },
-};
 
 function part(id: string, over: Partial<StageParticipant> = {}): StageParticipant {
   return { userId: id, displayName: id.replace(/^@/, '').split(':')[0], imgUrl: `blob:${id}`, speaking: false, openness: 0, ...over };
@@ -184,38 +178,31 @@ describe('VnStageComponent', () => {
     expect(qa('.speaking').length).toBe(0);
   });
 
-  it('opens a mouth only on the speaking sprite, on the mouth its picture names', () => {
-    const cast = (openness: number) => [
-      part('@quiet:s', { openness: 0.9, face: FACE }), part('@loud:s', { speaking: true, openness, face: FACE })];
-    fixture.componentRef.setInput('participants', cast(0.5));
+  it('renders the amplitude mouth overlay ONLY on a speaking sprite, ry scaling with openness', () => {
+    fixture.componentRef.setInput('participants', [
+      part('@quiet:s'),
+      part('@loud:s', { speaking: true, openness: 0.5 }),
+    ]);
     fixture.detectChanges();
 
     const sprites = qa('[data-testid="stage-sprite"]') as HTMLElement[];
-    expect(sprites[0].querySelector('[data-testid="mouth-shape"]')).toBeNull();
-    expect(sprites[0].querySelectorAll('[data-testid="face-lids"] ellipse').length).toBe(2); // still blinks
-    const shape = sprites[1].querySelector('[data-testid="mouth-shape"]')!;
-    expect(Number(shape.getAttribute('cx'))).toBeCloseTo(0.25);
-    const half = Number(shape.getAttribute('ry'));
+    expect(sprites[0].querySelector('[data-testid="mouth-overlay"]')).toBeNull();
+    const shape = sprites[1].querySelector('[data-testid="mouth-shape"]');
+    expect(shape).toBeTruthy();
+    expect(Number(shape!.getAttribute('ry'))).toBe(11); // round(0.5 × 22)
 
-    fixture.componentRef.setInput('participants', cast(1));
+    // Openness pinned to 0 (e.g. reduced motion drive) keeps the mouth closed.
+    fixture.componentRef.setInput('participants', [
+      part('@quiet:s'),
+      part('@loud:s', { speaking: true, openness: 0 }),
+    ]);
     fixture.detectChanges();
-    expect(Number(q('[data-testid="mouth-shape"]')!.getAttribute('ry'))).toBeGreaterThan(half);
-    fixture.componentRef.setInput('participants', cast(0)); // reduced motion pins it to 0
-    fixture.detectChanges();
-    expect(q('[data-testid="mouth-shape"]')).toBeNull();
-  });
-
-  it('never guesses a mouth: a picture that names none bobs while it talks', () => {
-    fixture.componentRef.setInput('participants', [part('@quiet:s'), part('@loud:s', { speaking: true, openness: 1 })]);
-    fixture.detectChanges();
-    expect(q('[data-testid="mouth-overlay"]')).toBeNull();
-    const [quiet, loud] = (qa('.sprite-body') as HTMLElement[]).map((el) => el.style.translate);
-    expect(parseFloat(quiet.split(' ')[1] ?? '0')).toBeCloseTo(0);
-    expect(parseFloat(loud.split(' ')[1])).toBeLessThan(0);
+    const closed = qa('[data-testid="mouth-shape"]')[0];
+    expect(Number(closed.getAttribute('ry'))).toBe(0);
   });
 
   it('XSS BOUNDARY: the sprite is a plain <img> and the overlay is a SIBLING layer, never injected', () => {
-    fixture.componentRef.setInput('participants', [part('@loud:s', { speaking: true, openness: 1, face: FACE })]);
+    fixture.componentRef.setInput('participants', [part('@loud:s', { speaking: true, openness: 1 })]);
     fixture.detectChanges();
     const img = q<HTMLImageElement>('[data-testid="sprite-img"]')!;
     const overlay = q('[data-testid="mouth-overlay"]')!;

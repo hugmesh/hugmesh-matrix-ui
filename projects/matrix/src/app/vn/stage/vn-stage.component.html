@@ -35,13 +35,14 @@
               [class.flipped]="s.flip"
               [style.left.%]="s.xPct"
               [attr.data-user-id]="s.participant.userId">
-        <div class="sprite-body" [style.translate]="bob(s.participant)">
+        <div class="sprite-body">
           <img class="sprite-img" data-testid="sprite-img"
                [src]="s.participant.imgUrl" [attr.alt]="alt(s.participant)"
                draggable="false" decoding="async" />
-          <!-- The moving face, where this picture says its face is. -->
-          <hug-mouth-overlay *ngIf="s.participant.face as face" [picture]="face"
-                              [src]="s.participant.imgUrl" [openness]="openness(s.participant)" />
+          <!-- Amplitude mouth overlay (extracted hug-character-panel technique):
+               only while this sprite speaks; openness 0..1 scales the ellipse. -->
+          <hug-mouth-overlay *ngIf="s.participant.speaking"
+                              [openness]="s.participant.openness" />
         </div>
         <!-- Plate is CSS-ellipsized (max-width); the title carries the full name. -->
         <figcaption class="name-plate" data-testid="name-plate"

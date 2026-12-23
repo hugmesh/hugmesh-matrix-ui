@@ -2,8 +2,6 @@ import { Injectable, InjectionToken, inject } from '@angular/core';
 import { MatrixService } from '../../matrix.service';
 import { VoiceSynthService } from './voice-synth.service';
 import { nextOpenness, DEFAULT_FFT_SIZE } from './openness';
-import { Ellipse, mouthShape } from '../stage/mouth-overlay.component';
-import { FacedPicture } from '../util/face-map';
 
 /**
  * The RECORDED VOICE CLIP payoff (Phase B3 Wave B).
@@ -110,20 +108,13 @@ export class CharacterCaptureService {
   ): Promise<Blob | null> {
     const fps = clampFps(ctx.fps);
     const size = clampSize(ctx.size);
+    const anchor = normalizeAnchor(ctx.mouthAnchor);
 
     // Load the (untainted) character image BEFORE any capture starts.
     const image = await this.io.loadImage(imageSrc);
     if (!image) {
       return null;
     }
-
-    // The picture whole, in the middle of the square frame (as the panel shows it).
-    const { naturalWidth = 0, naturalHeight = 0 } = image as Partial<HTMLImageElement>;
-    const face = ctx.face ?? null;
-    const aspect = face?.aspect ?? (naturalWidth / naturalHeight || 1);
-    const h = Math.min(size, size / aspect);
-    const w = h * aspect;
-    const [left, top] = [(size - w) / 2, (size - h) / 2];
 
     const audio = this.io.createAudioContext();
     const canvas = this.io.createCanvas(size, size);
@@ -271,23 +262,21 @@ export class CharacterCaptureService {
         openness = nextOpenness(openness, samples);
         c2d.clearRect(0, 0, size, size);
         try {
-          // Without a known mouth the whole picture bobs, like the live panel.
-          c2d.drawImage(image, left, face ? top : top - openness * 0.02 * h, w, h);
+          c2d.drawImage(image, 0, 0, size, size);
         } catch {
           /* a bad frame must not kill the recording */
         }
-        const mouth = face && mouthShape(face, openness);
-        if (mouth) {
-          const oval = (e: Ellipse, fill: string): void => {
-            c2d.fillStyle = fill;
-            c2d.beginPath();
-            c2d.ellipse(left + e.cx * h, top + e.cy * h, e.rx * h, e.ry * h, 0, 0, Math.PI * 2);
-            c2d.fill();
-          };
+        // The amplitude MOUTH: an ellipse at the anchor, ry scaled by openness —
+        // the canvas-2D analogue of the panel's SVG overlay (same openness math).
+        const cx = anchor.x * size;
+        const cy = anchor.y * size;
+        const ry = openness * (MOUTH_MAX_RY_RATIO * size);
+        if (ry > 0.5) {
           c2d.save();
-          oval(mouth.rim, face.face.line);
-          oval(mouth.inside, MOUTH_INSIDE);
-          oval(mouth.tongue, MOUTH_TONGUE);
+          c2d.fillStyle = MOUTH_FILL;
+          c2d.beginPath();
+          c2d.ellipse(cx, cy, MOUTH_RX_RATIO * size, ry, 0, 0, Math.PI * 2);
+          c2d.fill();
           c2d.restore();
         }
         rafHandle = this.io.requestRaf(draw);
@@ -344,14 +333,19 @@ const DEFAULT_MAX_MS = 15_000;
  * never hang and teardown always runs. Well above a real recorder's flush time.
  */
 export const STOP_FALLBACK_MS = 3000;
-/** The open mouth's colours, as {@link MouthOverlayComponent} draws them. */
-const MOUTH_INSIDE = '#3d080f';
-const MOUTH_TONGUE = '#cc4d57';
+/** Mouth ellipse half-width as a ratio of the canvas edge. */
+const MOUTH_RX_RATIO = 11 / 160;
+/** Mouth ellipse MAX half-height (openness=1) as a ratio of the canvas edge. */
+const MOUTH_MAX_RY_RATIO = 22 / 160;
+/** The drawn mouth fill (a dark maw, decorative). */
+const MOUTH_FILL = 'rgba(40,20,25,0.85)';
+/** Lower-centre fallback mouth anchor (0..1 of the canvas), matching the panel. */
+const FALLBACK_ANCHOR = { x: 0.5, y: 0.72 };
 
 /**
  * The context for one capture: WHICH character image to draw (a same-origin
  * `data:`/`blob:` src — the panel's `src()`), the character id for voice
- * mapping, where its face is, and optional knobs.
+ * mapping, the mouth anchor (0..1 of the canvas), and optional knobs.
  */
 export interface CharacterCaptureContext {
   /**
@@ -362,8 +356,8 @@ export interface CharacterCaptureContext {
   imageSrc: string;
   /** The VN character id, so the synth backend can map it to a voice. */
   character?: string;
-  /** Where the face is in that picture; without it the picture bobs instead. */
-  face?: FacedPicture | null;
+  /** Mouth anchor (0..1 of the canvas); defaults to the lower-centre. */
+  mouthAnchor?: { x: number; y: number } | null;
   /** Portrait edge in px (default {@link CAPTURE_SIZE}). */
   size?: number;
   /** Capture frame rate (default 24). */
@@ -410,6 +404,18 @@ function clampSize(size: number | undefined): number {
     return CAPTURE_SIZE;
   }
   return Math.min(Math.max(Math.round(size as number), 16), 512);
+}
+
+/** Normalize a mouth anchor to a finite 0..1 pair, else the fallback. */
+function normalizeAnchor(a: { x: number; y: number } | null | undefined): { x: number; y: number } {
+  if (a && Number.isFinite(a.x) && Number.isFinite(a.y)) {
+    return { x: clamp01(a.x), y: clamp01(a.y) };
+  }
+  return FALLBACK_ANCHOR;
+}
+
+function clamp01(v: number): number {
+  return v <= 0 ? 0 : v >= 1 ? 1 : v;
 }
 
 /** A fresh Matrix txn id for the m.video send (idempotency key). */

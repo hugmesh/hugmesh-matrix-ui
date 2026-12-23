@@ -5,7 +5,6 @@ import {
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { imageMime } from '../vn/character-picture.service';
 import { MatrixService, firstStateEvent } from '../matrix.service';
 import {
   Chat3dState, Chat3dStateService, parseChat3dState, CHAT3D_STATE_TYPE, LEGACY_CHAT3D_STATE_TYPES,
@@ -268,8 +267,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
   private pushedPlacements = new Map<string, string>();
   /** Last-pushed avatar per user (JSON) for diffing. */
   private pushedAvatars = new Map<string, string>();
-  /** Members the game currently shows as a flat picture. */
-  private readonly stickered = new Set<string>();
   /** Last-pushed expression per user (absent = the `neutral` every rig starts on). */
   private pushedExpressions = new Map<string, Expression>();
   /** Last-pushed stage holder ('' = nobody) for diffing. */
@@ -371,7 +368,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     }
     this.pushedRoster = '';
     this.pushedAvatars.clear();
-    this.stickered.clear();
     this.pushedExpressions.clear();
     this.pushedStage = '';
     this.stageHolder.set('');
@@ -451,18 +447,23 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     for (const [userId] of [...this.pushedAvatars]) {
       if (!keep.has(userId)) {
         this.pushedAvatars.delete(userId); // gone from the roster — re-push if they return
-        this.stickered.delete(userId);
       }
     }
     for (const [userId, s] of kept) {
       const json = JSON.stringify(s);
       if (this.pushedAvatars.get(userId) !== json) {
         this.pushedAvatars.set(userId, json);
-        // ONLY the §5 signature: the game cannot see any other field. A flat
-        // character's picture follows as BYTES, because an `mxc://` URL is
-        // unusable from the games origin (no access token, not an HTTP URL).
+        // ONLY the §5 signature — `mode`/`sticker`/`name` used to ride along
+        // outside it as a "forward-compatible slot for billboard mode". They
+        // were never forward-compatible: the game reads either an `args` array
+        // or the signature-named fields, so an extra key is invisible to it,
+        // and a `mxc://` URL is unusable from the games origin anyway (no
+        // access token, not an HTTP URL) — a sticker could only ever reach the
+        // room as BYTES, over a channel neither side has. A billboard member
+        // therefore ships `configJson: null` and the game keeps its
+        // deterministic stand-in rig for them, which is what the join menu now
+        // says will happen. `name` is not lost: it rides in every roster row.
         this.send(hostMsg.avatar(userId, s.config));
-        void this.pushSticker(userId, s.sticker, json);
       }
     }
     // The avatar-state publishers ARE the room's 3D participants — feed the
@@ -503,27 +504,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
       }
     }
     this.currentPlacements = next;
-  }
-
-  /**
-   * PRODUCER for the §5 `sticker(userId, b64, mime)` channel: the picture of a
-   * member who comes as a flat character. Until it arrives, and when it cannot
-   * be loaded, the game shows its stand-in character. Loads beside the poll, so
-   * a slow picture holds nothing else up.
-   */
-  private async pushSticker(userId: string, mxc: string | null, avatarJson: string): Promise<void> {
-    if (!mxc) {
-      if (this.stickered.delete(userId)) {
-        this.send(hostMsg.sticker(userId, null, null)); // back to a 3D character
-      }
-      return;
-    }
-    const bytes = await this.matrix.fetchMediaBytes(mxc, { maxBytes: MAX_MEDIA_BYTES }).catch(() => null);
-    const mime = bytes && imageMime(bytes);
-    if (bytes && mime && this.pushedAvatars.get(userId) === avatarJson) {
-      this.stickered.add(userId);
-      this.send(hostMsg.sticker(userId, bytesToBase64(bytes), mime));
-    }
   }
 
   /**
@@ -734,8 +714,7 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     if (me) {
       this.postToGame(hostMsg.setLocal(me));
     }
-    // The roster first: the game drops a sticker for anybody it has not met.
-    const queued = [...this.outQueue.values()].sort((a, b) => Number(b.t === 'roster') - Number(a.t === 'roster'));
+    const queued = [...this.outQueue.values()];
     this.outQueue.clear();
     for (const envelope of queued) {
       this.postToGame(envelope);

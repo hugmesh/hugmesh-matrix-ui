@@ -1,9 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { CALL_FRAMES_KEY, MatrixCallComponent, NEUTRAL_SILHOUETTE_URL } from './matrix-call.component';
+import { MatrixCallComponent, NEUTRAL_SILHOUETTE_URL } from './matrix-call.component';
 import { MatrixService, MatrixRoom } from './matrix.service';
 import { CharacterPackService, UserEmotesPack } from './vn/character-pack.service';
-import { CharacterPicture } from './vn/character-picture.service';
 import { SceneService } from './vn/scenes/scene.service';
 import { VnSceneState, VnSceneStateService } from './vn/scenes/vn-scene-state.service';
 import { expectDescribedByHelp } from './a11y-help.spec-util';
@@ -19,7 +18,6 @@ class MatrixServiceStub {
     { userId: '@me:test', displayName: 'Me', membership: 'join', powerLevel: 0 },
     { userId: '@peer:test', displayName: 'Peer', membership: 'join', powerLevel: 0 },
   ]);
-  fetchMediaBytes = jasmine.createSpy('fetchMediaBytes').and.resolveTo(null);
   fetchMediaObjectUrl = jasmine.createSpy('fetchMediaObjectUrl').and.resolveTo('');
   getProfile = jasmine.createSpy('getProfile').and.callFake(async (userId: string) => ({ userId }));
   // Default: no TURN configured (coturn ships dark) → host-only candidates, the
@@ -271,7 +269,7 @@ describe('MatrixCallComponent (VN voice mode)', () => {
     component as unknown as {
       pump(): Promise<void>;
       pumpSceneState(roomId: string): Promise<void>;
-      resolveParticipantImage(userId: string, expression: string): Promise<CharacterPicture>;
+      resolveParticipantImage(userId: string, expression: string): Promise<string>;
       localSpeaking: { set(v: boolean): void };
       localOpenness: { set(v: number): void };
     };
@@ -483,40 +481,9 @@ describe('MatrixCallComponent (VN voice mode)', () => {
       matrix.fetchMediaObjectUrl.and.resolveTo('blob:sticker-frame');
 
       const url = await internals().resolveParticipantImage('@peer:test', 'happy');
-      expect(url).toEqual({ url: 'blob:sticker-frame', face: null });
+      expect(url).toBe('blob:sticker-frame');
       expect(matrix.fetchMediaObjectUrl).toHaveBeenCalledWith(
-        'mxc://packs/happy', { thumbnail: true, w: 640, h: 640, method: 'scale' });
-    });
-
-    it('the other side is shown with the pictures THEY sent, since their pack is not readable', async () => {
-      matrix.roomEvents.and.resolveTo([{
-        event_id: '$inv2', type: 'm.call.invite', sender: '@peer:test',
-        content: { call_id: 'c1', offer: {}, [CALL_FRAMES_KEY]: {
-          happy: 'mxc://packs/hap', neutral: 'mxc://packs/neu', sad: 'https://evil.test/x.png', other: 'mxc://packs/x',
-        } },
-      }]);
-      matrix.fetchMediaObjectUrl.and.callFake(async (mxc: string) => `blob:${mxc}`);
-      await internals().pump();
-      const shown = async (e: string) => (await internals().resolveParticipantImage('@peer:test', e as never)).url;
-      expect(await shown('happy')).toBe('blob:mxc://packs/hap');
-      expect(await shown('sad')).toBe('blob:mxc://packs/neu'); // a link that is not Matrix media is ignored
-      await shown('happy');
-      expect(matrix.fetchMediaObjectUrl.calls.allArgs().filter(([m]) => m === 'mxc://packs/hap').length).toBe(1);
-    });
-
-    it('a VN call carries MY pictures to the other side; a video call does not', async () => {
-      packs.resolveCharacterPack.and.resolveTo({
-        images: { happy: { url: 'mxc://packs/hap' }, wave: { url: 'mxc://packs/wave' } }, pack: {},
-      } as UserEmotesPack);
-      spyOn(navigator.mediaDevices, 'getUserMedia').and.resolveTo(new MediaStream());
-      const invite = () => matrix.sendEvent.calls.allArgs().filter(([, type]) => type === 'm.call.invite').pop()![2];
-      await component.start();
-      expect(invite()[CALL_FRAMES_KEY]).toEqual({ happy: 'mxc://packs/hap' });
-      component.hangup();
-      component.mode.set('video');
-      await component.start();
-      expect(CALL_FRAMES_KEY in invite()).toBeFalse();
-      component.hangup();
+        'mxc://packs/happy', { thumbnail: true, w: 160, h: 160, method: 'scale' });
     });
 
     it('② falls back to the Matrix avatar when there is no pack', async () => {
@@ -524,15 +491,15 @@ describe('MatrixCallComponent (VN voice mode)', () => {
       matrix.fetchMediaObjectUrl.and.resolveTo('blob:avatar');
 
       const url = await internals().resolveParticipantImage('@peer:test', 'neutral');
-      expect(url).toEqual({ url: 'blob:avatar', face: null });
+      expect(url).toBe('blob:avatar');
       expect(matrix.fetchMediaObjectUrl).toHaveBeenCalledWith(
-        'mxc://avatars/peer', { thumbnail: true, w: 640, h: 640, method: 'crop' });
+        'mxc://avatars/peer', { thumbnail: true, w: 160, h: 160, method: 'crop' });
     });
 
     it('③ falls back to the neutral SILHOUETTE when there is no pack and no avatar', async () => {
       const url = await internals().resolveParticipantImage('@nobody:test', 'neutral');
-      expect(url.url).toBe(NEUTRAL_SILHOUETTE_URL);
-      expect(url.url.startsWith('data:image/svg+xml')).toBeTrue();
+      expect(url).toBe(NEUTRAL_SILHOUETTE_URL);
+      expect(url.startsWith('data:image/svg+xml')).toBeTrue();
       expect(matrix.fetchMediaObjectUrl).not.toHaveBeenCalled();
     });
 
@@ -544,7 +511,7 @@ describe('MatrixCallComponent (VN voice mode)', () => {
       matrix.getProfile.and.rejectWith(new Error('profile down'));
 
       const url = await internals().resolveParticipantImage('@peer:test', 'neutral');
-      expect(url.url).toBe(NEUTRAL_SILHOUETTE_URL);
+      expect(url).toBe(NEUTRAL_SILHOUETTE_URL);
     });
 
     it('a participant with nothing resolved renders with the silhouette on the stage', () => {

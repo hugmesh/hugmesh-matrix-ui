@@ -1,116 +1,53 @@
 import { Component, computed, input } from '@angular/core';
-import { FaceBox, FacedPicture } from '../util/face-map';
-
-export interface Ellipse { cx: number; cy: number; rx: number; ry: number }
-
-/** The mouth to draw at one openness, in units of the picture's height. */
-export interface MouthShape { rim: Ellipse; inside: Ellipse; tongue: Ellipse }
-
-/** Below this the picture's own closed mouth shows. */
-const MIN_OPENNESS = 0.05;
 
 /**
- * An open mouth where the picture's own mouth is. The upper lip stays where it
- * was drawn and the opening grows down from it. Null while the mouth is shut.
- * The Godot games draw the same shape (talking_plate.gdshader).
- */
-export function mouthShape(picture: FacedPicture, openness: number): MouthShape | null {
-  if (!(openness > MIN_OPENNESS)) {
-    return null;
-  }
-  const open = Math.min(1, openness);
-  const { x, y, w, h } = scaled(picture.face.mouth, picture.aspect);
-  const drop = Math.max(open * w * 0.52, h * 0.9);
-  const cx = x + w / 2;
-  const cy = y + h * 0.35 + drop * 0.42;
-  const rx = w * (0.44 - 0.08 * open);
-  const ry = drop / 2;
-  const rim = w * 0.045;
-  return {
-    rim: { cx, cy, rx: rx + rim, ry: ry + rim },
-    inside: { cx, cy, rx, ry },
-    tongue: { cx, cy: cy + ry * 0.45, rx: rx * 0.62, ry: ry * 0.5 },
-  };
-}
-
-/** A box in units of the picture's height, so circles stay round. */
-function scaled([x, y, w, h]: FaceBox, aspect: number) {
-  return { x: x * aspect, y, w: w * aspect, h };
-}
-
-/**
- * The moving face of a flat character: an opening mouth and blinking lids, drawn
- * as our own SVG over the character's `<img>` (never injected into it, so the
- * `<img>` stays the script-inert boundary). It fills the same box as the image
- * and is fitted the same way (`contain`), so the note's fractions land on it.
+ * The amplitude-driven MOUTH OVERLAY, EXTRACTED as a reusable piece of the
+ * technique {@link HugCharacterPanelComponent} renders inline (B3 Wave A): a
+ * generated `<ellipse>` whose open-height scales with audio loudness, layered
+ * as OUR OWN trusted markup OVER a character `<img>` — never injected into the
+ * character SVG, so the `<img>` XSS boundary stays intact. Amplitude-only by
+ * product decision (openness 0..1 from RMS) — deliberately NO visemes.
  *
- * Decorative. Under reduced motion the audio drive reports 0 and the blink
- * animation is off, so the face stays still.
+ * Same numbers as the panel: a 160-unit box, rx 11, max open-height 22 — but
+ * rendered at 100% of the host so the stage can scale it with each sprite.
+ * Decorative: aria-hidden, pointer-events none; under reduced motion the
+ * DRIVE pins openness to 0 (see openness.ts), so the mouth stays closed here
+ * with no extra handling.
  */
 @Component({
   selector: 'hug-mouth-overlay',
   standalone: true,
   template: `
-    @if (picture(); as p) {
-      @if (lids().length) {
-        <svg class="lids" data-testid="face-lids" aria-hidden="true" focusable="false"
-             [attr.viewBox]="viewBox()" [style.mask-image]="mask()"
-             [style.animation-delay]="blinkDelay">
-          @for (lid of lids(); track $index) {
-            <ellipse [attr.cx]="lid.cx" [attr.cy]="lid.cy" [attr.rx]="lid.rx" [attr.ry]="lid.ry"
-                     [attr.fill]="p.face.skin" />
-            <path [attr.d]="lid.lash" fill="none" [attr.stroke]="p.face.line"
-                  [attr.stroke-width]="lid.ry * 0.18" stroke-linecap="round" />
-          }
-        </svg>
-      }
-      <svg class="mouth-overlay" data-testid="mouth-overlay" aria-hidden="true" focusable="false"
-           [attr.viewBox]="viewBox()">
-        @if (mouth(); as m) {
-          <ellipse [attr.cx]="m.rim.cx" [attr.cy]="m.rim.cy" [attr.rx]="m.rim.rx" [attr.ry]="m.rim.ry"
-                   [attr.fill]="p.face.line" />
-          <ellipse data-testid="mouth-shape" fill="#3d080f"
-                   [attr.cx]="m.inside.cx" [attr.cy]="m.inside.cy" [attr.rx]="m.inside.rx" [attr.ry]="m.inside.ry" />
-          <ellipse fill="#cc4d57"
-                   [attr.cx]="m.tongue.cx" [attr.cy]="m.tongue.cy" [attr.rx]="m.tongue.rx" [attr.ry]="m.tongue.ry" />
-        }
-      </svg>
-    }
+    <svg class="mouth-overlay" data-testid="mouth-overlay"
+         aria-hidden="true" focusable="false"
+         viewBox="0 0 160 160" preserveAspectRatio="xMidYMid meet">
+      <ellipse class="mouth-shape" data-testid="mouth-shape"
+               [attr.cx]="cx()" [attr.cy]="cy()"
+               rx="11" [attr.ry]="ry()" />
+    </svg>
   `,
   styles: `
     :host { position: absolute; inset: 0; pointer-events: none; display: block; }
-    svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    /* The lids are cut to the character's own outline. */
-    .lids { mask-size: contain; mask-position: center; mask-repeat: no-repeat; opacity: 0; animation: blink 4.7s infinite; }
-    @keyframes blink { 0%, 95.5% { opacity: 0; } 96.5%, 99% { opacity: 1; } 100% { opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { .lids { animation: none; } }
+    .mouth-overlay { width: 100%; height: 100%; display: block; }
+    .mouth-shape { fill: #000; }
   `,
 })
 export class MouthOverlayComponent {
-  /** Where the face is; null draws nothing (a guessed mouth looks worse than none). */
-  readonly picture = input<FacedPicture | null>(null);
-  /** The picture's own URL: the lids are cut to its outline. */
-  readonly src = input('');
-  /** Live mouth openness 0..1 (RMS-derived; see vn/voice/openness.ts). */
-  readonly openness = input(0);
+  /** Box edge + geometry mirrored from hug-character-panel (160px portrait). */
+  private static readonly BOX = 160;
+  /** Max mouth opening (box units) at openness=1 — the panel's MOUTH_MAX_H. */
+  private static readonly MOUTH_MAX_H = 22;
 
-  /** Two characters side by side must not blink in step. */
-  readonly blinkDelay = `-${(Math.random() * 4.7).toFixed(2)}s`;
-  readonly viewBox = computed(() => `0 0 ${this.picture()?.aspect ?? 1} 1`);
-  readonly mask = computed(() => /^blob:[^"')\\]+$/.test(this.src()) ? `url("${this.src()}")` : null);
-  readonly mouth = computed(() => {
-    const picture = this.picture();
-    return picture && mouthShape(picture, this.openness());
-  });
-  readonly lids = computed(() => {
-    const picture = this.picture();
-    if (!picture?.face.skin) {
-      return [];
-    }
-    return picture.face.eyes.map(eye => {
-      const { x, y, w, h } = scaled(eye, picture.aspect);
-      const [cx, cy, rx, ry] = [x + w / 2, y + h / 2, w * 0.58, h * 0.6];
-      return { cx, cy, rx, ry, lash: `M${x} ${cy} Q${cx} ${cy + h * 0.32} ${x + w} ${cy}` };
-    });
-  });
+  /** Live mouth openness 0..1 (RMS-derived; see vn/voice/openness.ts). */
+  readonly openness = input<number>(0);
+  /** Mouth centre anchor as 0..1 of the character box (panel's fallback: lower-centre). */
+  readonly anchor = input<{ x: number; y: number }>({ x: 0.5, y: 0.72 });
+
+  readonly cx = computed(() => Math.round(this.clamp01(this.anchor().x) * MouthOverlayComponent.BOX));
+  readonly cy = computed(() => Math.round(this.clamp01(this.anchor().y) * MouthOverlayComponent.BOX));
+  readonly ry = computed(() => Math.round(this.clamp01(this.openness()) * MouthOverlayComponent.MOUTH_MAX_H));
+
+  private clamp01(v: number): number {
+    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+  }
 }

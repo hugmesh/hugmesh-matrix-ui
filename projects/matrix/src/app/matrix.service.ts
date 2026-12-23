@@ -1470,19 +1470,13 @@ export class MatrixService {
    * Same authenticated blob route as {@link fetchMediaObjectUrl}; fail-soft
    * null (a failed texture demotes the surface to its label plaque).
    */
-  async fetchMediaBytes(mxcUri: string, opts?: { thumbnail?: boolean; w?: number; h?: number; method?: 'crop' | 'scale'; maxBytes?: number }): Promise<ArrayBuffer | null> {
+  async fetchMediaBytes(mxcUri: string, opts?: { thumbnail?: boolean; w?: number; h?: number; method?: 'crop' | 'scale' }): Promise<ArrayBuffer | null> {
     const url = this.mxcToHttp(mxcUri, opts);
     if (!url) return null;
     try {
       const r = await this.hsFetch(url, { headers: this.headers() });
       if (!r.ok) return null;
-      const max = opts?.maxBytes ?? Infinity;
-      if (Number(r.headers.get('content-length')) > max) {
-        void r.body?.cancel();
-        return null;
-      }
-      const bytes = await r.arrayBuffer();
-      return bytes.byteLength > max ? null : bytes;
+      return await r.arrayBuffer();
     } catch {
       return null;
     }
