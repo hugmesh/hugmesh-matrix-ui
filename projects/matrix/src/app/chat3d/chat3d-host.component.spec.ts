@@ -200,6 +200,12 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
     expect(iframe.getAttribute('title')).toContain('Shadows of the Net');
   });
 
+  it('the room fills its space instead of falling back to a 150px strip', async () => {
+    await create([enabledConfig()]);
+    const iframe = fixture.nativeElement.querySelector('[data-testid="chat3d-frame"]') as HTMLElement;
+    expect(iframe.getBoundingClientRect().height).toBeGreaterThan(300);
+  });
+
   it('REGRESSION: the frame URL carries ?origin= — the game shim has no other way '
      + 'to learn our origin (referrerpolicy=no-referrer kills its referrer fallback)', async () => {
     await create([enabledConfig()]);
