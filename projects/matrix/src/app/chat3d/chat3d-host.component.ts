@@ -776,10 +776,10 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     this.frame?.nativeElement?.contentWindow?.postMessage(envelope, this.gamesOrigin);
   }
 
-  /** Ask the game to start its XR session. MUST stay behind a user gesture
-   *  (browser WebXR requirement) — it is only ever called from the button,
-   *  and NEVER queued (a queued enterVR would fire outside the gesture and be
-   *  refused by the browser), so the button stays disabled until `ready`. */
+  /** Ask the room for VR. Browsers start VR only from a press inside the room's
+   *  own frame, and a press here cannot be passed to another origin, so the room
+   *  answers with a large Enter VR button of its own. NEVER queued: it would
+   *  pop up long after the press, so this stays disabled until `ready`. */
   enterVr(): void {
     if (!this.ready()) {
       return;
