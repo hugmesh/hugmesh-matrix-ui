@@ -4,6 +4,7 @@ import {
   CHAT3D_BUNDLE_PATH,
   CHAT3D_PROTOCOL_VERSION,
   GAMES_BASE_URL,
+  defaultGamesBase,
   GameMessage,
   HOST_CALL_SIGNATURES,
   HostEnvelope,
@@ -49,6 +50,18 @@ describe('GAMES_BASE_URL (env hook + CSP-agreeing default)', () => {
     // Two disagreeing defaults for one value = a frame the CSP always blocks.
     expect(TestBed.inject(GAMES_BASE_URL)).toBe('https://games.hugmesh.net');
     expect(new URL(TestBed.inject(GAMES_BASE_URL)).origin).toBe('https://games.hugmesh.net');
+  });
+});
+
+describe('defaultGamesBase', () => {
+  it('uses the mesh\'s own origin when it is not under hugmesh.net (the CSP allows only frame-src self)', () => {
+    expect(defaultGamesBase({ origin: 'https://mesh.example', hostname: 'mesh.example' })).toBe('https://mesh.example');
+  });
+
+  it('keeps games.hugmesh.net under hugmesh.net and with no usable location', () => {
+    expect(defaultGamesBase({ origin: 'https://hugmesh.net', hostname: 'hugmesh.net' })).toBe('https://games.hugmesh.net');
+    expect(defaultGamesBase({ origin: 'https://x.hugmesh.net', hostname: 'x.hugmesh.net' })).toBe('https://games.hugmesh.net');
+    expect(defaultGamesBase(undefined)).toBe('https://games.hugmesh.net');
   });
 });
 

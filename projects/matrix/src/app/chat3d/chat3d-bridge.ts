@@ -38,8 +38,20 @@ export const CHAT3D_PROTOCOL_VERSION = 1;
  * the same value is a room that can never load.
  */
 export const GAMES_BASE_URL = new InjectionToken<string>('GAMES_BASE_URL', {
-  factory: () => (globalThis as any).__HUG_GAMES_URL__ ?? 'https://games.hugmesh.net',
+  factory: () => (globalThis as any).__HUG_GAMES_URL__ ?? defaultGamesBase(globalThis.location),
 });
+
+/**
+ * The games base when nothing set `__HUG_GAMES_URL__`. A mesh that is NOT served under hugmesh.net serves its
+ * OWN games portal at its own origin (`/_remotes/wasm-fragment/...` answers there) and its gateway's CSP says
+ * `frame-src 'self'`, so the public `games.hugmesh.net` is both the wrong mesh's games and a frame that CSP
+ * blocks: the room never loads and "Enter VR" stays disabled. Under hugmesh.net the old default stands.
+ */
+export function defaultGamesBase(loc: Pick<Location, 'origin' | 'hostname'> | undefined): string {
+  const host = loc?.hostname ?? '';
+  const publicSite = host === 'hugmesh.net' || host.endsWith('.hugmesh.net');
+  return !loc || !host || publicSite || host === 'localhost' ? 'https://games.hugmesh.net' : loc.origin;
+}
 
 /** Path of the shadows-of-the-net web export inside the games portal (the
  *  chapter asset_url the games registry serves the wasm fragment at). */
