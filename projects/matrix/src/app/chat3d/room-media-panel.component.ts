@@ -11,6 +11,8 @@ import {
   CHAT3D_SCENE_TYPE, Chat3dPlacement, Chat3dSceneService, MAX_PLACEMENT_LABEL_LENGTH,
   PlacementKind, STAGE_SURFACE_ID,
 } from './chat3d-scene.service';
+import { AddedMedia, RoomMediaAddService } from './room-media-add.service';
+import { youtubeId } from './youtube';
 import { mountRoute } from '../mount-route';
 
 /** The scene's placeable surfaces, in display order (6 table + 4 screen + stage). */
@@ -19,6 +21,10 @@ export const PANEL_SURFACES: readonly string[] = [
   'screen-1', 'screen-2', 'screen-3', 'screen-4',
   STAGE_SURFACE_ID,
 ];
+
+/** Where new pictures and videos go: the large screens, then the table. */
+const SCREENS_FIRST = [...PANEL_SURFACES].sort((a, b) =>
+  Number(b.startsWith('screen')) - Number(a.startsWith('screen')));
 
 /** LIMIT: most timeline events scanned for media (4 back-pages of 50). */
 export const MEDIA_SCAN_EVENT_LIMIT = 200;
@@ -72,6 +78,7 @@ export interface MediaPanelItem {
 export class RoomMediaPanelComponent implements OnInit, OnDestroy {
   private readonly matrix = inject(MatrixService);
   private readonly scene = inject(Chat3dSceneService);
+  private readonly adder = inject(RoomMediaAddService);
 
   /** This remote's mount point — in-app links resolve against it
    *  (see mount-route.ts: absolute links bounce out of the remote). */
@@ -85,7 +92,14 @@ export class RoomMediaPanelComponent implements OnInit, OnDestroy {
    *  highlighted here so "click table → see which channel item it is" works. */
   @Input() activated: Chat3dPlacement | null = null;
 
+  /** What is on the surfaces now. */
+  @Input() placed: Chat3dPlacement[] = [];
+
   readonly surfaces = PANEL_SURFACES;
+  /** What is being added, '' when nothing is. */
+  readonly adding = signal('');
+  readonly addNote = signal('');
+  videoLink = '';
   readonly loading = signal(true);
   readonly mediaItems = signal<MediaPanelItem[]>([]);
   readonly threadItems = signal<MediaPanelItem[]>([]);
@@ -180,6 +194,80 @@ export class RoomMediaPanelComponent implements OnInit, OnDestroy {
     return all.find((i) => i.eventId === act.eventId) ?? null;
   }
 
+  async addFile(ev: Event): Promise<void> {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) {
+      await this.add(file.name, () => this.adder.addFile(this.roomId, file));
+    }
+  }
+
+  async addVideoLink(): Promise<void> {
+    const id = youtubeId(this.videoLink);
+    if (!id) {
+      this.addNote.set('That is not a link to a YouTube video.');
+      return;
+    }
+    if (await this.add('the video', () => this.adder.addYoutube(this.roomId, id))) {
+      this.videoLink = '';
+    }
+  }
+
+  /** Post something to the chat and put it on the first free surface. */
+  private async add(what: string, post: () => Promise<AddedMedia>): Promise<boolean> {
+    if (this.adding() || this.config?.allowMedia === false) {
+      return false;
+    }
+    this.adding.set(what);
+    this.addNote.set('');
+    try {
+      const added = await post();
+      this.mediaItems.update((items) => [{ ...added, mxcUri: null, section: 'media' }, ...items]);
+      this.addNote.set(await this.show(added));
+      await this.loadMedia();
+      return true;
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      this.addNote.set(/\b413\b/.test(why)
+        ? `Could not add ${what}: it is too large for this server.`
+        : `Could not add ${what}: ${why}`);
+      return false;
+    } finally {
+      this.adding.set('');
+    }
+  }
+
+  private async show(added: AddedMedia): Promise<string> {
+    if (!this.canPlace()) {
+      return 'Added to the chat. A moderator of this room can put it on a screen.';
+    }
+    const current = (await this.scene.getSceneState(this.roomId))?.placements ?? [];
+    const order = added.kind === 'file' ? PANEL_SURFACES : SCREENS_FIRST;
+    const free = order.find((s) => s !== STAGE_SURFACE_ID && !current.some((p) => p.surfaceId === s));
+    if (!free) {
+      return 'Added to the chat. Every surface is taken: take something down, then place it from the list below.';
+    }
+    return await this.write(current, free, added)
+      ? `Added to the chat and put on ${free}.`
+      : 'Added to the chat, but it could not be put in the room.';
+  }
+
+  private write(current: Chat3dPlacement[], surfaceId: string, item: AddedMedia): Promise<boolean> {
+    return this.scene.setSceneState(this.roomId, {
+      placements: [
+        ...current.filter((p) => p.surfaceId !== surfaceId),
+        {
+          surfaceId,
+          eventId: item.eventId,
+          kind: item.kind,
+          label: item.label.slice(0, MAX_PLACEMENT_LABEL_LENGTH),
+          ...(item.kind === 'youtube' && { startedAt: Date.now() }),
+        },
+      ],
+    });
+  }
+
   /**
    * PLACE: upsert this item onto the chosen surface in the shared scene state
    * (one item per surface — placing replaces that surface's previous row;
@@ -196,16 +284,7 @@ export class RoomMediaPanelComponent implements OnInit, OnDestroy {
     }
     this.placeNote.set('');
     const current = (await this.scene.getSceneState(this.roomId))?.placements ?? [];
-    const next: Chat3dPlacement[] = [
-      ...current.filter((p) => p.surfaceId !== surfaceId),
-      {
-        surfaceId,
-        eventId: item.eventId,
-        kind: item.kind,
-        label: item.label.slice(0, MAX_PLACEMENT_LABEL_LENGTH),
-      },
-    ];
-    const ok = await this.scene.setSceneState(this.roomId, { placements: next });
+    const ok = await this.write(current, surfaceId, item);
     if (!ok) {
       this.placeNote.set('Could not place this item — you may not have permission to change the room scene.');
     }
@@ -331,7 +410,8 @@ export class RoomMediaPanelComponent implements OnInit, OnDestroy {
       e.msgtype === 'm.image' ? 'image'
         : e.msgtype === 'm.video' ? 'video'
           : e.msgtype === 'm.file' ? 'file'
-            : null;
+            : youtubeId(e.body) ? 'youtube'
+              : null;
     if (!kind) {
       return null;
     }

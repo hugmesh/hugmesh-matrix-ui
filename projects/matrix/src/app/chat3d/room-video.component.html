@@ -1,0 +1,27 @@
+@if (videos().length || note()) {
+  <section class="room-video" [class.open]="playing()" data-testid="chat3d-video" aria-label="YouTube videos in the room">
+    @if (playing(); as now) {
+      <iframe [src]="now.src" [title]="now.label || 'YouTube video'" data-testid="chat3d-video-player"
+              allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen
+              referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <button type="button" data-testid="btn-video-close" (click)="close()">Stop watching</button>
+    }
+    @for (video of videos(); track key(video)) {
+      <div class="row">
+        <span class="label">{{ video.label || 'YouTube video' }} <small>on {{ video.surfaceId }}</small></span>
+        <button type="button" [attr.data-testid]="'btn-video-watch-' + video.surfaceId" (click)="watch(video)">
+          {{ playing()?.key === key(video) ? 'Back in step' : 'Watch' }}
+        </button>
+        <button type="button" [attr.data-testid]="'btn-video-restart-' + video.surfaceId"
+                (click)="watch(video, true)">From the start</button>
+      </div>
+    }
+    @if (note()) {
+      <p class="note" role="alert" data-testid="chat3d-video-note">{{ note() }}</p>
+    }
+    <p class="help">
+      Watch joins where the others are. It connects your browser to YouTube. In VR you hear the video
+      and see its still on the screen; the moving picture plays here.
+    </p>
+  </section>
+}

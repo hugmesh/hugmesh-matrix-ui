@@ -65,6 +65,10 @@
              class="file" [href]="fsrc" target="_blank" rel="noopener"
              [attr.aria-label]="'Download file ' + row.event.body">{{ row.event.body }}</a>
 
+          <video *ngIf="row.event.msgtype === 'm.video' && fileUrls[row.event.eventId] as vsrc" class="media" [src]="vsrc"
+                 controls preload="metadata"
+                 [attr.aria-label]="(row.event.body || 'Video') + ' from ' + senderAriaName(row.event)"></video>
+
           <a *ngIf="row.threadReplies > 0"
              [routerLink]="['rooms', roomId, 'thread', row.event.eventId]" [relativeTo]="mount"
              class="thread-summary" [attr.data-testid]="'thread-summary-' + row.event.eventId"

@@ -7,9 +7,10 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve host",
-    "build": "ng build host && ng build matrix",
+    "build": "ng build host && npm run build:matrix",
     "build:host": "ng build host",
     "build:matrix": "ng build matrix",
+    "postbuild:matrix": "node scripts/check-worker-bundles.mjs",
     "build:standalone": "ng run matrix:standalone",
     "check:neutrality": "node scripts/check-neutrality.mjs",
     "pretest": "npm run check:neutrality",

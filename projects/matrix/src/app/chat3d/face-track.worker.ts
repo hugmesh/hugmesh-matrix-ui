@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
-import { BLENDSHAPE_COUNT } from './av-channel';
+import { BLENDSHAPE_COUNT } from './blendshape-count';
 
 /**
  * The camera face-tracking Web Worker (XR-chat DESIGN §6 Stage 2): MediaPipe

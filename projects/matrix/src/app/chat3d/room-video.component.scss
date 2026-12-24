@@ -1,0 +1,47 @@
+.room-video {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 18rem;
+  padding: 0.75rem;
+  overflow-y: auto;
+  background: #0e141b;
+  border: 1px solid #1d2732;
+  border-radius: 0.4rem;
+
+  &.open { width: min(40rem, 42vw); }
+
+  iframe {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+    border-radius: 0.3rem;
+    background: #000;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .label { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+
+  small, .help { opacity: 0.75; }
+  .help { font-size: 0.8rem; margin: 0; }
+  .note { margin: 0; color: #f0b26b; }
+
+  button {
+    background: #16323a;
+    color: #cfeef5;
+    border: 1px solid #2a5560;
+    border-radius: 0.3rem;
+    padding: 0.3rem 0.7rem;
+    cursor: pointer;
+  }
+}
+
+@media (max-width: 800px) {
+  .room-video, .room-video.open { width: auto; }
+}
