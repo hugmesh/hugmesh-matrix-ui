@@ -5,8 +5,8 @@ import { SpeakingDetector } from '../vn/voice/speaking';
 import { MatrixRtcService, RtcGroupSession } from '../rtc/matrix-rtc.service';
 import { chooseGroupCallRoute } from '../rtc/matrix-rtc';
 import {
-  AV_CHANNEL_LABEL, BLENDSHAPES_BROADCAST_MS, JAW_OPEN_INDEX, POSE_BROADCAST_MS,
-  decodeAvFrame, dequantizeBlendshape, encodeBlendshapesFrame, encodePoseFrame,
+  AV_CHANNEL_LABEL, BLENDSHAPES_BROADCAST_MS, BODY_BROADCAST_MS, JAW_OPEN_INDEX, POSE_BROADCAST_MS,
+  decodeAvFrame, dequantizeBlendshape, encodeBlendshapesFrame, encodeBodyFrame, encodePoseFrame,
   encodeSpeakingFrame,
 } from './av-channel';
 import { INVITE_LIFETIME_MS, MESH_CALL_ID_PREFIX, inviteIsFresh } from '../rtc/call-invite';
@@ -233,10 +233,14 @@ export class MeshCallService {
 
   /** Latest LOCAL pose (the game's localPose), broadcast @10Hz when set. */
   poseProvider: (() => MeshPose | null) | null = null;
+  /** Latest LOCAL body movements from VR, broadcast @20Hz while new ones come. */
+  bodyProvider: (() => { bytes: Uint8Array; ts: number } | null) | null = null;
   /** Latest LOCAL quantized blendshapes (FaceTrackService), @15Hz when new. */
   blendshapesProvider: (() => QuantizedBlendshapes | null) | null = null;
   /** A remote peer's pose arrived (already clamped by the wire decode). */
   onPeerPose: ((userId: string, pose: MeshPose) => void) | null = null;
+  /** A remote peer in VR moved (unopened bytes of the right length). */
+  onPeerBody: ((userId: string, bytes: Uint8Array) => void) | null = null;
   /** A remote peer's 52-byte blendshape vector arrived. */
   onPeerBlendshapes: ((userId: string, values: Uint8Array) => void) | null = null;
   /** A participant's speaking flag changed (includes ME — local mic). */
@@ -319,6 +323,8 @@ export class MeshCallService {
   private sfuUnderCapTicks = 0;
   private poseTimer: ReturnType<typeof setInterval> | null = null;
   private blendTimer: ReturnType<typeof setInterval> | null = null;
+  private bodyTimer: ReturnType<typeof setInterval> | null = null;
+  private lastBodyTsSent = 0;
   private samplerTimer: ReturnType<typeof setInterval> | null = null;
 
   /**
@@ -406,6 +412,7 @@ export class MeshCallService {
     this.signalTimer = setInterval(() => void this.pumpOnce(), MESH_SIGNAL_POLL_MS);
     this.poseTimer = setInterval(() => this.tickPose(), POSE_BROADCAST_MS);
     this.blendTimer = setInterval(() => this.tickBlendshapes(), BLENDSHAPES_BROADCAST_MS);
+    this.bodyTimer = setInterval(() => this.tickBody(), BODY_BROADCAST_MS);
     this.samplerTimer = setInterval(() => this.tickOpenness(), OPENNESS_SAMPLE_MS);
     // Apply whatever roster arrived while we were acquiring ICE + the mic.
     this.applyRoster();
@@ -461,12 +468,12 @@ export class MeshCallService {
       return;
     }
     this.active.set(false);
-    for (const timer of [this.signalTimer, this.poseTimer, this.blendTimer, this.samplerTimer]) {
+    for (const timer of [this.signalTimer, this.poseTimer, this.bodyTimer, this.blendTimer, this.samplerTimer]) {
       if (timer !== null) {
         clearInterval(timer);
       }
     }
-    this.signalTimer = this.poseTimer = this.blendTimer = this.samplerTimer = null;
+    this.signalTimer = this.poseTimer = this.bodyTimer = this.blendTimer = this.samplerTimer = null;
     const hangups: Promise<unknown>[] = [];
     // The SFU leg: disconnect AND clear my call-membership state event — the
     // kill switch reaches this through the same leave() as a normal exit.
@@ -1097,6 +1104,9 @@ export class MeshCallService {
       case 'pose':
         this.onPeerPose?.(peer.userId, { x: frame.x, z: frame.z, yaw: frame.yaw, seat: frame.seat });
         return;
+      case 'body':
+        this.onPeerBody?.(peer.userId, frame.bytes);
+        return;
       case 'blendshapes':
         peer.lastBlendshapesMs = this.now();
         peer.jawOpenness = dequantizeBlendshape(frame.values[JAW_OPEN_INDEX]);
@@ -1144,6 +1154,17 @@ export class MeshCallService {
       return;
     }
     this.broadcast(encodePoseFrame(pose.x, pose.z, pose.yaw, pose.seat));
+  }
+
+  /** @20Hz: how a VR player moves, each frame once. When they leave VR nothing
+   *  is sent, and the others' games let the character stand normally again. */
+  tickBody(): void {
+    const latest = this.bodyProvider?.();
+    if (!latest || latest.ts === this.lastBodyTsSent) {
+      return;
+    }
+    this.lastBodyTsSent = latest.ts;
+    this.broadcast(encodeBodyFrame(latest.bytes));
   }
 
   /** @15Hz: the local quantized blendshapes — only when a NEW vector exists
