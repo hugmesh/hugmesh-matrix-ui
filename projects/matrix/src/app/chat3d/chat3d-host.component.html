@@ -1,7 +1,7 @@
 <section class="chat3d-host" data-testid="chat3d-host" aria-label="3D chat room">
   <header class="chat3d-bar">
-    <a [routerLink]="['rooms', roomId]" [relativeTo]="mount" data-testid="btn-chat3d-back">
-      <span aria-hidden="true">←</span> Back to room
+    <a [routerLink]="['rooms', roomId]" [relativeTo]="mount" class="leave" data-testid="btn-chat3d-back">
+      <span aria-hidden="true">←</span> Leave the 3D room
     </a>
     <span *ngIf="!ready()" class="loading" data-testid="chat3d-loading" role="status" aria-live="polite">
       Loading the 3D room…
@@ -9,7 +9,7 @@
     <span *ngIf="vrActive()" class="vr-badge" data-testid="chat3d-vr-badge" role="status">VR session active</span>
     <button type="button" data-testid="btn-chat3d-media-panel"
             [attr.aria-expanded]="mediaPanelOpen()"
-            (click)="toggleMediaPanel()">Channel media</button>
+            (click)="toggleMediaPanel()">Add or show media</button>
     <!-- The stage grant: the ONLY producer of the §5 `stage(userId, bool)` call
          the room has. Offered-but-greyed with WHY-helptext below when the room
          reserves the spotlight for moderators. -->
@@ -23,7 +23,8 @@
   </header>
   <p id="c3d-vr-help" class="field-help" data-testid="c3d-vr-help">
     In a headset's browser (such as Meta Quest), press this and then the large Enter VR button that
-    appears in the room. Without a headset the room stays on screen with mouse and keyboard controls.
+    appears in the room. To leave VR, point at the red Leave VR sign by your right hand and pinch or
+    pull the trigger, twice. Without a headset the room stays on screen with mouse and keyboard controls.
   </p>
   <p id="c3d-stage-help" class="field-help" data-testid="c3d-stage-help">
     <ng-container *ngIf="stageHelp(); else stageOpen">{{ stageHelp() }}</ng-container>
@@ -68,12 +69,15 @@
             allow="xr-spatial-tracking; microphone; camera; autoplay"
             referrerpolicy="no-referrer"></iframe>
 
+    <hug-chat3d-video [roomId]="roomId" [placed]="placed()" [activated]="activatedPlacement()"></hug-chat3d-video>
+
     <!-- Channel media → scene surfaces (placement writes; the poll above
          pushes them into the game with texture bytes). -->
     <hug-chat3d-media-panel *ngIf="mediaPanelOpen()"
         data-testid="chat3d-media-panel-host"
         [roomId]="roomId"
         [config]="config()"
+        [placed]="placed()"
         [activated]="activatedPlacement()"></hug-chat3d-media-panel>
   </div>
 </section>

@@ -276,7 +276,7 @@ export class TimelineComponent implements OnChanges {
           this.imageUrls[e.eventId] = await this.matrix.fetchMediaObjectUrl(url, { thumbnail: true, w: 160, h: 160, method: 'scale' });
         } else if (e.msgtype === 'm.image') {
           this.imageUrls[e.eventId] = await this.matrix.fetchMediaObjectUrl(url, { thumbnail: true, w: 240, h: 240, method: 'scale' });
-        } else if (e.msgtype === 'm.file') {
+        } else if (e.msgtype === 'm.file' || e.msgtype === 'm.video') {
           this.fileUrls[e.eventId] = await this.matrix.fetchMediaObjectUrl(url);
         }
       } catch { /* ignore */ }
