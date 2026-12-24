@@ -1,39 +1,5 @@
 <aside class="media-panel" data-testid="chat3d-media-panel" aria-label="Channel media for the 3D room">
-  <h3>Media in this room</h3>
-
-  <div class="add" data-testid="media-panel-add">
-    <label class="add-file" [class.off]="adding() || config?.allowMedia === false">
-      Add a picture, video or file
-      <input type="file" class="visually-hidden" data-testid="input-media-add"
-             [disabled]="!!adding() || config?.allowMedia === false" (change)="addFile($event)" />
-    </label>
-    <form (ngSubmit)="addVideoLink()">
-      <label class="visually-hidden" for="media-panel-video-link">YouTube link</label>
-      <input id="media-panel-video-link" name="videoLink" type="text" inputmode="url" autocomplete="off"
-             placeholder="Paste a YouTube link" data-testid="input-video-link"
-             [disabled]="!!adding() || config?.allowMedia === false" [(ngModel)]="videoLink" />
-      <button type="submit" data-testid="btn-video-link"
-              [disabled]="!!adding() || config?.allowMedia === false || !videoLink.trim()">Add video</button>
-    </form>
-    <p class="field-help" role="status" data-testid="media-panel-add-note">
-      <ng-container *ngIf="adding(); else added">Adding {{ adding() }}…</ng-container>
-      <ng-template #added>{{ addNote() || 'What you add is posted to the chat too.' }}</ng-template>
-    </p>
-  </div>
-
-  <div *ngIf="placed.length" data-testid="media-panel-placed">
-    <h4>On the screens and tables</h4>
-    <ul aria-label="On the screens and tables">
-      <li *ngFor="let p of placed">
-        <span class="kind" aria-hidden="true">{{ p.surfaceId }}</span>
-        <span class="label" [title]="p.label">{{ p.label || p.kind }}</span>
-        <button type="button" [attr.data-testid]="'btn-media-clear-' + p.surfaceId"
-                [disabled]="!canPlace() || (p.surfaceId === 'stage' && !canPlaceStage())"
-                [attr.aria-label]="'Take down ' + (p.label || p.kind)"
-                (click)="clearSurface(p.surfaceId)">Take down</button>
-      </li>
-    </ul>
-  </div>
+  <h3>Channel media</h3>
   <p *ngIf="loading()" class="loading" data-testid="media-panel-loading" role="status">Loading channel media…</p>
 
   <!-- Offered-but-greyed WHY (allowMedia off) — never hidden. -->
@@ -63,7 +29,7 @@
   </div>
 
   <ng-container *ngFor="let section of [
-    { title: 'In the chat', items: mediaItems(), testid: 'media' },
+    { title: 'Media', items: mediaItems(), testid: 'media' },
     { title: 'Threads', items: threadItems(), testid: 'threads' },
     { title: 'Pinned', items: pinnedItems(), testid: 'pinned' }
   ]">
@@ -81,9 +47,9 @@
                 (click)="open(item)">Open</button>
         <label>
           <span class="visually-hidden">Surface for {{ item.label }}</span>
-          <select [ngModel]="chosenSurface[item.eventId] || ''" (ngModelChange)="chosenSurface[item.eventId] = $event" [disabled]="!canPlace()"
+          <select [(ngModel)]="chosenSurface[item.eventId]" [disabled]="!canPlace()"
                   [attr.data-testid]="'media-surface-' + item.eventId">
-            <option value="" disabled>Surface…</option>
+            <option value="" disabled selected>Surface…</option>
             <option *ngFor="let s of surfaces" [value]="s"
                     [disabled]="s === 'stage' && !canPlaceStage()">{{ s }}</option>
           </select>

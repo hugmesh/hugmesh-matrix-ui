@@ -1,7 +1,4 @@
 import { BODY_FRAME_BYTES, MAX_POSE_COORD, MAX_SEAT, MIN_SEAT } from './chat3d-bridge';
-import { BLENDSHAPE_COUNT } from './blendshape-count';
-
-export { BLENDSHAPE_COUNT };
 
 /**
  * The BINARY frame protocol of the per-peer `chat3d` RTCDataChannel (XR-chat
@@ -66,6 +63,8 @@ export const BLENDSHAPE_NAMES = [
   'noseSneerLeft', 'noseSneerRight',
 ] as const;
 
+/** Fixed vector length of every blendshapes frame (and the §5 base64 vector). */
+export const BLENDSHAPE_COUNT = 52;
 
 /** Named indices for the desktop-first face drive (eyes + mouth — DESIGN §6:
  *  the vector MUST drive blinks/gaze/brows, not just the jaw). */

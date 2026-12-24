@@ -13,48 +13,6 @@
   h3 { margin: 0 0 0.25rem; }
   h4 { margin: 0.5rem 0 0.15rem; opacity: 0.85; }
 
-  .add {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-
-    form { display: flex; gap: 0.35rem; }
-    input[type=text] {
-      flex: 1;
-      min-width: 0;
-      padding: 0.35rem 0.5rem;
-      color: inherit;
-      background: #05070a;
-      border: 1px solid var(--border-color, #2a3542);
-      border-radius: 0.3rem;
-    }
-  }
-
-  button, .add-file {
-    padding: 0.3rem 0.7rem;
-    color: #cfeef5;
-    background: #16323a;
-    border: 1px solid #2a5560;
-    border-radius: 0.3rem;
-    cursor: pointer;
-    &:disabled, &.off { opacity: 0.5; cursor: default; }
-  }
-
-  select {
-    padding: 0.3rem;
-    color: #cfeef5;
-    background: #05070a;
-    border: 1px solid #2a5560;
-    border-radius: 0.3rem;
-    &:disabled { opacity: 0.5; }
-  }
-
-  .add-file {
-    padding: 0.5rem 0.7rem;
-    text-align: center;
-    &:focus-within { outline: 2px solid #7fd1e0; outline-offset: 2px; }
-  }
-
   .field-help { font-size: 0.85em; opacity: 0.75; margin: 0; }
   .place-note { color: var(--warn-color, #e0a030); opacity: 1; }
   .empty { font-size: 0.85em; opacity: 0.6; margin: 0; }

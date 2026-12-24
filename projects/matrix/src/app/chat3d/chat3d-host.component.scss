@@ -22,14 +22,6 @@
     &:hover { text-decoration: underline; }
   }
 
-  .leave {
-    border: 1px solid #7a2b38;
-    border-radius: 0.3rem;
-    padding: 0.25rem 0.8rem;
-    background: #3a1620;
-    color: #ffdfe4;
-  }
-
   .loading { opacity: 0.8; }
 
   .vr-badge {
@@ -68,7 +60,7 @@
   gap: 0.5rem;
   min-height: 0; // let the frame + panel shrink inside the column layout
 
-  hug-chat3d-media-panel {
+  snap-chat3d-media-panel {
     background: #0e141b;
     border: 1px solid #1d2732;
     border-radius: 0.4rem;
@@ -84,11 +76,4 @@
   border: 1px solid #1d2732;
   border-radius: 0.4rem;
   background: #05070a;
-}
-
-// On a narrow window the panels go under the room, not beside it.
-@media (max-width: 800px) {
-  .chat3d-bar { flex-wrap: wrap; }
-  .chat3d-main { flex-direction: column; }
-  .game-frame { flex: none; height: 60vh; min-height: 320px; }
 }

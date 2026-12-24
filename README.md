@@ -277,14 +277,7 @@ input):
 - `net.hugmesh.chat3d` — enable, style, `maxParticipants` (2..16), `allowMedia`,
   `stageModOnly`.
 - `net.hugmesh.chat3d.scene` — media placements on `table-1..6`, `screen-1..4` and
-  `stage`; moderated receive path. The panel next to the room adds pictures, videos,
-  files and YouTube links: each is posted to the chat and put on the first free
-  surface. A YouTube video plays in YouTube's own no-cookie player in the page, for
-  whoever presses Watch, at the moment the others are at (`startedAt`). The room
-  shows its still, which the person who added it uploads with the message, so nobody
-  else's browser asks YouTube for anything before Watch.
-- The monitor on the wall shows the chat itself. The host draws it (`chat-wall.ts`)
-  and sends it as `placeMedia` for the surface `chat`, which no scene event can name.
+  `stage`; moderated receive path.
 - `net.hugmesh.chat3d.avatar` — state_key is the owner mxid; a Char3DConfig
   snapshot (as JSON text, for the same reason) of at most 8KB: the character-forge
   active character, a VN sticker shown as a flat picture, or a seeded guest.

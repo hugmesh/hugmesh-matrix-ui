@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { MatrixService, TimelineEvent } from '../matrix.service';
 import {
-  Chat3dHostComponent, MAX_PICTURE_BYTES, MAX_QUEUED_ENVELOPES, MAX_ROSTER_ENTRIES, bytesToBase64,
+  Chat3dHostComponent, MAX_QUEUED_ENVELOPES, MAX_ROSTER_ENTRIES, bytesToBase64,
 } from './chat3d-host.component';
 import { CHAT3D_STATE_TYPE, LEGACY_CHAT3D_STATE_TYPES } from './chat3d-state.service';
 import { CHAT3D_SCENE_TYPE } from './chat3d-scene.service';
@@ -189,51 +189,6 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
 
   afterEach(() => fixture?.destroy());
 
-  /** The first thing put on a surface, once its picture is ready. */
-  async function placed(surface?: string): Promise<unknown[]> {
-    const find = () => posted.filter((e) => e['t'] === 'placeMedia').map((e) => decodeAsGame(e)!)
-      .find((a) => surface ? a[0] === surface : a[0] !== 'chat');
-    for (let i = 0; i < 100 && !find(); i++) {
-      await new Promise((done) => setTimeout(done, 20));
-    }
-    return find()!;
-  }
-
-  it('CHAT MONITOR: the last messages go to the wall as a picture, again only when they change', async () => {
-    const one = message('@bob:test', 'hello');
-    matrix.messages.and.resolveTo({ start: '', end: '', events: [one] });
-    await create([enabledConfig(), powerLevels()]);
-    deliver({ v: 1, t: 'ready' });
-    const wall = await placed('chat');
-    expect(atob(wall[2] as string).slice(1, 4)).toBe('PNG');
-    const sent = () => posted.filter((e) => e['t'] === 'placeMedia').length;
-    expect(sent()).toBe(1);
-    await component.pollOnce();
-    await new Promise((done) => setTimeout(done, 100));
-    expect(sent()).toBe(1);
-    matrix.messages.and.resolveTo({ start: '', end: '', events: [message('@bob:test', 'again'), one] });
-    await component.pollOnce();
-    for (let i = 0; i < 100 && sent() < 2; i++) {
-      await new Promise((done) => setTimeout(done, 20));
-    }
-    expect(sent()).toBe(2);
-    expect(wall[2]).not.toBe(decodeAsGame(posted.filter((e) => e['t'] === 'placeMedia')[1])![2]);
-  });
-
-  it('YOUTUBE: the screen shows the still that came with the message', async () => {
-    matrix.getEvent.and.resolveTo({
-      eventId: '$media1', content: { body: 'x', 'net.hugmesh.video_still': 'mxc://t/still' },
-    } as unknown as TimelineEvent);
-    matrix.fetchMediaBytes.and.resolveTo(new Uint8Array([5]).buffer);
-    await create([enabledConfig(), powerLevels(), sceneEvent([placementRow('screen-1', 'film', 'youtube')])]);
-    deliver({ v: 1, t: 'ready' });
-    expect(atob((await placed())[2] as string).charCodeAt(0)).toBe(5);
-    expect(matrix.fetchMediaBytes).toHaveBeenCalledWith('mxc://t/still', { maxBytes: MAX_PICTURE_BYTES });
-    deliver({ v: 1, t: 'mediaActivate', surfaceId: 'screen-1' });
-    expect(component.mediaPanelOpen()).toBeFalse();
-    expect(component.activatedPlacement()?.kind).toBe('youtube');
-  });
-
   it('embeds the games wasm bundle in matrix mode with XR/mic/camera allow and NO sandbox', async () => {
     await create([enabledConfig()]);
     const iframe = fixture.nativeElement.querySelector('[data-testid="chat3d-frame"]');
@@ -339,7 +294,7 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
     // (it decodes `args` or the signature-named fields and nothing else), so
     // shipping one only pretended billboard mode was represented.
     expect(Object.keys(avatar).sort()).toEqual(['args', 'configJson', 't', 'userId', 'v']);
-    const place = decodeAsGame(posted.find((e) => e['t'] === 'placeMedia' && decodeAsGame(e)![0] !== 'chat')!)!;
+    const place = decodeAsGame(posted.find((e) => e['t'] === 'placeMedia')!)!;
     expect(place[0]).toBe('table-1');
     expect(JSON.parse(place[1] as string)).toEqual({ eventId: '$media1', kind: 'file', label: 'sunset' });
     expect(place[2]).toBeNull(); // file kind = label plaque, no texture
@@ -968,12 +923,12 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
       sceneEvent([placementRow('table-1', 'sunset', 'image')]),
     ]);
     deliver({ v: 1, t: 'ready' });
-    const place = await placed();
+    const place = decodeAsGame(posted.find((e) => e['t'] === 'placeMedia')!)!;
     // BASE64, not an ArrayBuffer: the game JSON.stringify()s its inbound queue.
     expect(typeof place[2]).toBe('string');
     expect(place[2]).toBe(bytesToBase64(new Uint8Array([9, 9, 9]).buffer));
     expect(atob(place[2] as string).split('').map((c) => c.charCodeAt(0))).toEqual([9, 9, 9]);
-    expect(matrix.fetchMediaBytes).toHaveBeenCalledWith('mxc://t/pic', { maxBytes: MAX_PICTURE_BYTES });
+    expect(matrix.fetchMediaBytes).toHaveBeenCalledWith('mxc://t/pic');
 
     // Video v1 = poster frame: the thumbnail endpoint, not the full file.
     matrix.roomState.and.resolveTo(roomState(
@@ -999,7 +954,7 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
       sceneEvent([placementRow('table-1', 'huge', 'image')]),
     ]);
     deliver({ v: 1, t: 'ready' });
-    const place = await placed();
+    const place = decodeAsGame(posted.find((e) => e['t'] === 'placeMedia')!)!;
     expect(place[2]).toBeNull();                                   // plaque, not 5MB of base64
     expect(JSON.parse(place[1] as string)).toEqual(jasmine.objectContaining({ label: 'huge' }));
     expect(warn).toHaveBeenCalled();
@@ -1017,7 +972,7 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
       sceneEvent([placementRow('table-1', 'big', 'image')]),
     ]);
     deliver({ v: 1, t: 'ready' });
-    const place = await placed();
+    const place = decodeAsGame(posted.find((e) => e['t'] === 'placeMedia')!)!;
     expect(typeof place[2]).toBe('string');
     expect(atob(place[2] as string).charCodeAt(0)).toBe(7);
   });
@@ -1029,7 +984,7 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
       sceneEvent([placementRow('table-1', 'sunset', 'image')]),
     ]);
     deliver({ v: 1, t: 'ready' });
-    const place = decodeAsGame(posted.find((e) => e['t'] === 'placeMedia' && decodeAsGame(e)![0] !== 'chat')!)!;
+    const place = decodeAsGame(posted.find((e) => e['t'] === 'placeMedia')!)!;
     expect(place[2]).toBeNull();
     expect(JSON.parse(place[1] as string)).toEqual(jasmine.objectContaining({ label: 'sunset' }));
   });

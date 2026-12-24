@@ -4,7 +4,6 @@ import { MatrixService, Paginated, TimelineEvent } from '../matrix.service';
 import { RoomMediaPanelComponent, MEDIA_SCAN_EVENT_LIMIT, MEDIA_SCAN_PAGE_SIZE } from './room-media-panel.component';
 import { CHAT3D_SCENE_TYPE } from './chat3d-scene.service';
 import { Chat3dState } from './chat3d-state.service';
-import { RoomMediaAddService } from './room-media-add.service';
 
 const ROOM = '!r:test';
 
@@ -314,92 +313,5 @@ describe('RoomMediaPanelComponent (channel media → scene placements)', () => {
     const banner = fixture.nativeElement.querySelector('[data-testid="media-panel-activated"]');
     expect(banner.textContent).toContain('sunset.png');
     expect(fixture.nativeElement.querySelector('[data-testid="btn-media-panel-open-activated"]')).toBeTruthy();
-  });
-
-  describe('adding media from the room', () => {
-    const link = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
-    let adder: { addFile: jasmine.Spy; addYoutube: jasmine.Spy };
-    const text = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}"]`).textContent.trim();
-    const pick = (file: File) =>
-      component.addFile({ target: { files: [file], value: 'x' } } as unknown as Event);
-
-    beforeEach(() => {
-      adder = {
-        addFile: jasmine.createSpy('addFile').and.resolveTo({ eventId: '$new', kind: 'image', label: 'cat.png' }),
-        addYoutube: jasmine.createSpy('addYoutube').and.resolveTo({ eventId: '$yt', kind: 'youtube', label: 'A film' }),
-      };
-      TestBed.overrideProvider(RoomMediaAddService, { useValue: adder });
-    });
-
-    const placedBy = () => (matrix.setStateEvent.calls.mostRecent().args[2] as { placements: Record<string, unknown>[] }).placements;
-
-    it('posts a file and puts it on the first free screen', async () => {
-      matrix.getStateEvent.and.callFake(async (_r: string, type: string) => type === CHAT3D_SCENE_TYPE
-        ? { placements: [{ surfaceId: 'screen-1', eventId: '$old', kind: 'image', label: 'old' }] } : plContent(0, 0));
-      await create();
-      const file = new File(['x'], 'cat.png', { type: 'image/png' });
-      await pick(file);
-      fixture.detectChanges();
-      expect(adder.addFile).toHaveBeenCalledOnceWith(ROOM, file);
-      expect(placedBy().map((p) => [p['surfaceId'], p['eventId']])).toEqual([['screen-1', '$old'], ['screen-2', '$new']]);
-      expect(text('media-panel-add-note')).toContain('screen-2');
-    });
-
-    it('puts a YouTube link up with the moment it began', async () => {
-      await create();
-      component.videoLink = link;
-      const before = Date.now();
-      await component.addVideoLink();
-      expect(adder.addYoutube).toHaveBeenCalledOnceWith(ROOM, 'aqz-KE-bpKQ');
-      expect(placedBy()[0]).toEqual(jasmine.objectContaining({ surfaceId: 'screen-1', kind: 'youtube', label: 'A film' }));
-      expect(placedBy()[0]['startedAt'] as number).toBeGreaterThanOrEqual(before);
-      expect(component.videoLink).toBe('');
-    });
-
-    it('refuses what is no YouTube link', async () => {
-      await create();
-      component.videoLink = 'https://example.org/film';
-      await component.addVideoLink();
-      expect(adder.addYoutube).not.toHaveBeenCalled();
-      expect(component.addNote()).toContain('not a link');
-    });
-
-    it('a member who may not place still adds to the chat, and is told', async () => {
-      matrix.getStateEvent.and.callFake(async (_r: string, type: string) =>
-        type === 'm.room.power_levels' ? plContent(0, 50) : null);
-      await create();
-      await pick(new File(['x'], 'cat.png', { type: 'image/png' }));
-      expect(adder.addFile).toHaveBeenCalled();
-      expect(matrix.setStateEvent).not.toHaveBeenCalled();
-      expect(component.addNote()).toContain('A moderator');
-    });
-
-    it('says why an upload failed, and lets one try again', async () => {
-      adder.addFile.and.rejectWith(new Error('uploadMedia failed: 413'));
-      await create();
-      await pick(new File(['x'], 'big.mp4', { type: 'video/mp4' }));
-      expect(component.addNote()).toContain('too large');
-      expect(component.adding()).toBe('');
-    });
-
-    it('allowMedia off: nothing can be added', async () => {
-      await create(enabledConfig({ allowMedia: false }));
-      await pick(new File(['x'], 'cat.png', { type: 'image/png' }));
-      expect(adder.addFile).not.toHaveBeenCalled();
-      expect(fixture.nativeElement.querySelector('[data-testid="input-media-add"]').disabled).toBeTrue();
-    });
-
-    it('lists a YouTube link from the chat, and takes something down', async () => {
-      matrix.messages.and.resolveTo(page([msgEvent('$t', 'm.text', `see ${link}`, null)]));
-      matrix.getStateEvent.and.callFake(async (_r: string, type: string) => type === CHAT3D_SCENE_TYPE
-        ? { placements: [{ surfaceId: 'table-3', eventId: '$old', kind: 'image', label: 'old' }] } : plContent(0, 0));
-      await create();
-      expect(component.mediaItems().map((i) => i.kind)).toEqual(['youtube']);
-      fixture.componentRef.setInput('placed', [{ surfaceId: 'table-3', eventId: '$old', kind: 'image', label: 'old' }]);
-      fixture.detectChanges();
-      fixture.nativeElement.querySelector('[data-testid="btn-media-clear-table-3"]').click();
-      await fixture.whenStable();
-      expect(placedBy()).toEqual([]);
-    });
   });
 });

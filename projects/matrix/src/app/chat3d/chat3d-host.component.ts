@@ -6,7 +6,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { imageMime } from '../vn/character-picture.service';
-import { MatrixService, TimelineEvent, firstStateEvent } from '../matrix.service';
+import { MatrixService, firstStateEvent } from '../matrix.service';
 import {
   Chat3dState, Chat3dStateService, parseChat3dState, CHAT3D_STATE_TYPE, LEGACY_CHAT3D_STATE_TYPES,
 } from './chat3d-state.service';
@@ -20,10 +20,6 @@ import { MeshCallService } from './mesh-call.service';
 import { FaceTrackService } from './face-track.service';
 import { blendshapesToBase64 } from './av-channel';
 import { RoomMediaPanelComponent } from './room-media-panel.component';
-import { RoomVideoComponent } from './room-video.component';
-import { VIDEO_STILL_FIELD } from './room-media-add.service';
-import { surfacePicture } from './surface-picture';
-import { CHAT_WALL_SURFACE, chatLines, drawChatWall } from './chat-wall';
 import { Chat3dStageService } from './chat3d-stage.service';
 import { DEFAULT_EXPRESSION, Expression, expressionForEvent } from '../vn/expression';
 import { mountRoute } from '../mount-route';
@@ -43,14 +39,6 @@ export const EXPRESSION_SCAN_LIMIT = 30;
 /** LIMIT: most placement texture byte-buffers cached (11 surfaces exist;
  *  a few re-placements should not grow the cache unboundedly). */
 export const MAX_TEXTURE_CACHE = 24;
-
-/** LIMIT: the largest picture fetched to be fitted to a surface. A phone photo
- *  easily has more than the {@link MAX_MEDIA_BYTES} that may enter the game. */
-export const MAX_PICTURE_BYTES = 32 * 1024 * 1024;
-
-function mxcOf(value: unknown): string | null {
-  return typeof value === 'string' && value.startsWith('mxc://') ? value : null;
-}
 
 /** LIMIT: distinct (call, subject) slots held while waiting for the game's
  *  `ready` handshake. 12 call types × 16 avatars + 11 surfaces fits well
@@ -134,7 +122,7 @@ export function bytesToBase64(buffer: ArrayBuffer | Uint8Array): string {
 @Component({
   selector: 'hug-chat3d-host',
   standalone: true,
-  imports: [CommonModule, RouterLink, RoomMediaPanelComponent, RoomVideoComponent],
+  imports: [CommonModule, RouterLink, RoomMediaPanelComponent],
   templateUrl: './chat3d-host.component.html',
   styleUrl: './chat3d-host.component.scss',
 })
@@ -292,10 +280,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
   private pushedStage = '';
   /** Last-pushed roster JSON (resent only on change). */
   private pushedRoster = '';
-  /** What the chat monitor shows (title and lines, as JSON). */
-  private pushedChat = '';
-  /** What is on the surfaces, for the panel and the video player. */
-  readonly placed = signal<Chat3dPlacement[]>([], { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   /** Current placements by surface (for the mediaActivate label lookup). */
   private currentPlacements = new Map<string, Chat3dPlacement>();
   /** Texture bytes per `eventId|kind` (null = fetch failed → label plaque). */
@@ -400,11 +384,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     this.stageHolder.set('');
     this.pushedPlacements.clear();
     this.currentPlacements = new Map();
-    this.placed.set([]);
-    if (this.pushedChat) {
-      this.pushedChat = '';
-      this.send(hostMsg.clearMedia(CHAT_WALL_SURFACE));
-    }
   }
 
   /**
@@ -503,11 +482,7 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     // conjures a rig for somebody who is not in the room.
     this.mayDriveStage.set(this.stageGrants.mayDriveStage(events, me));
     this.pushStage(await this.stageGrants.getStageHolder(this.roomId, events), keep);
-    const recent = await this.recentMessages();
-    if (recent) {
-      this.pushExpressions(keep, recent);
-      void this.pushChatWall(events, recent);
-    }
+    await this.pushExpressions(keep);
 
     // Moderated scene → placeMedia/clearMedia diffs. Image placements carry
     // REAL texture bytes; video placements their server-side poster frame.
@@ -535,37 +510,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
       }
     }
     this.currentPlacements = next;
-    this.placed.set(placements);
-  }
-
-  /** The newest messages first, or null when they cannot be read right now. */
-  private async recentMessages(): Promise<TimelineEvent[] | null> {
-    try {
-      return (await this.matrix.messages(this.roomId, { dir: 'b', limit: EXPRESSION_SCAN_LIMIT })).events ?? [];
-    } catch {
-      return null; // denied/transient: the game keeps what it has
-    }
-  }
-
-  /** The chat this room belongs to, on the monitor on its wall. */
-  private async pushChatWall(state: TimelineEvent[], recent: TimelineEvent[]): Promise<void> {
-    const names = new Map(state.filter((e) => e.type === 'm.room.member')
-      .map((e) => [e.stateKey ?? '', e.content?.displayname] as const));
-    const lines = chatLines(recent, (id) => {
-      const name = names.get(id);
-      return typeof name === 'string' && name.trim() ? name.trim() : mxidLocalpart(id);
-    });
-    const named = state.find((e) => e.type === 'm.room.name' && !e.stateKey)?.content?.name;
-    const title = typeof named === 'string' && named.trim() ? named.trim().slice(0, 80) : 'Chat';
-    const chat = JSON.stringify([title, lines]);
-    if (chat === this.pushedChat) {
-      return;
-    }
-    this.pushedChat = chat;
-    const picture = await drawChatWall(title, lines);
-    if (picture && this.pushedChat === chat) {
-      this.send(hostMsg.placeMedia(CHAT_WALL_SURFACE, { eventId: '', kind: 'image', label: '' }, bytesToBase64(picture)));
-    }
   }
 
   /**
@@ -604,15 +548,25 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
    * Diffed against the last pushed label, with "never pushed" treated as the
    * `neutral` every rig already starts on — so a quiet room sends nothing.
    */
-  private pushExpressions(roster: Set<string>, recent: TimelineEvent[]): void {
+  private async pushExpressions(roster: Set<string>): Promise<void> {
     for (const userId of [...this.pushedExpressions.keys()]) {
       if (!roster.has(userId)) {
         this.pushedExpressions.delete(userId); // left the room — re-push if they return
       }
     }
-    // Newest first, so the first hit per sender IS their latest message.
+    if (!roster.size) {
+      return;
+    }
+    let page;
+    try {
+      page = await this.matrix.messages(this.roomId, { dir: 'b', limit: EXPRESSION_SCAN_LIMIT });
+    } catch {
+      return; // denied/transient — keep the expressions the game already has
+    }
+    // `dir: 'b'` pages BACKWARDS: newest first, so the first hit per sender IS
+    // their latest message.
     const latest = new Map<string, Expression>();
-    for (const ev of recent) {
+    for (const ev of page.events ?? []) {
       if (ev.type !== 'm.room.message' || ev.redacted) {
         continue;
       }
@@ -673,34 +627,30 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Texture bytes for a placement: image = the picture, fitted to its surface;
-   * video and youtube = a still (they play in the page; live
-   * video-as-WebGL-texture is the documented DOM-overlay follow-up, DESIGN §10),
-   * file/thread = none (label plaque). Cached per event+kind+surface; a failed
-   * fetch caches null so a dead mxc is not re-fetched every diff.
+   * Texture bytes for a placement: image = the full authenticated bytes,
+   * video = its poster-frame thumbnail (v1 — playback happens in the panel;
+   * live video-as-WebGL-texture is the documented DOM-overlay follow-up,
+   * DESIGN §10), file/thread = none (label plaque). Cached per event+kind;
+   * a failed fetch caches null so a dead mxc is not re-fetched every diff.
    */
   private async textureBytesFor(p: Chat3dPlacement): Promise<ArrayBuffer | null> {
-    if (p.kind !== 'image' && p.kind !== 'video' && p.kind !== 'youtube') {
+    if (p.kind !== 'image' && p.kind !== 'video') {
       return null;
     }
-    const cacheKey = `${p.eventId}|${p.kind}|${p.surfaceId}`;
+    const cacheKey = `${p.eventId}|${p.kind}`;
     if (this.textureCache.has(cacheKey)) {
       return this.textureCache.get(cacheKey) ?? null;
     }
     let bytes: ArrayBuffer | null = null;
     try {
       const event = await this.matrix.getEvent(this.roomId, p.eventId);
-      const media = mxcOf(event.content?.url);
-      const still = mxcOf(p.kind === 'youtube' ? event.content?.[VIDEO_STILL_FIELD] : event.content?.info?.thumbnail_url);
-      if (p.kind !== 'image' && still) {
-        bytes = await this.matrix.fetchMediaBytes(still, { maxBytes: MAX_PICTURE_BYTES });
-      } else if (media) {
+      const mxc = typeof event.content?.url === 'string' && event.content.url.startsWith('mxc://')
+        ? event.content.url
+        : null;
+      if (mxc) {
         bytes = p.kind === 'video'
-          ? await this.matrix.fetchMediaBytes(media, { thumbnail: true, w: 640, h: 360, method: 'scale' })
-          : await this.matrix.fetchMediaBytes(media, { maxBytes: MAX_PICTURE_BYTES });
-      }
-      if (bytes) {
-        bytes = await surfacePicture(bytes, p.surfaceId) ?? bytes;
+          ? await this.matrix.fetchMediaBytes(mxc, { thumbnail: true, w: 640, h: 360, method: 'scale' })
+          : await this.matrix.fetchMediaBytes(mxc);
       }
     } catch {
       bytes = null; // plaque fallback
@@ -770,7 +720,7 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
         const p = this.currentPlacements.get(msg.surfaceId);
         this.activatedLabel.set(p ? (p.label || p.eventId) : '');
         this.activatedPlacement.set(p ?? null);
-        if (p && p.kind !== 'youtube') { // a video plays in its own player
+        if (p) {
           this.mediaPanelOpen.set(true); // "what IS that?" → show the panel
         }
         break;
