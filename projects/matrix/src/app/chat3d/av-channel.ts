@@ -1,4 +1,4 @@
-import { BODY_FRAME_BYTES, MAX_POSE_COORD, MAX_SEAT, MIN_SEAT } from './chat3d-bridge';
+import { MAX_POSE_COORD, MAX_SEAT, MIN_SEAT } from './chat3d-bridge';
 
 /**
  * The BINARY frame protocol of the per-peer `chat3d` RTCDataChannel (XR-chat
@@ -9,7 +9,6 @@ import { BODY_FRAME_BYTES, MAX_POSE_COORD, MAX_SEAT, MIN_SEAT } from './chat3d-b
  *   0x01 pose         + 4×float32 LE  (x, z, yaw, seat)          = 17 bytes
  *   0x02 blendshapes  + 52×uint8     (scores quantized 0..255)   = 53 bytes
  *   0x03 speaking     + 1×uint8      (1 = speaking)              =  2 bytes
- *   0x04 body         + 89 bytes, sent only from VR              = 90 bytes
  *
  * TRUST BOUNDARY: frames arrive from OTHER participants' browsers over the
  * peer connection, so {@link decodeAvFrame} treats them as untrusted input —
@@ -26,16 +25,10 @@ export const AV_CHANNEL_LABEL = 'chat3d';
 export const FRAME_POSE = 0x01;
 export const FRAME_BLENDSHAPES = 0x02;
 export const FRAME_SPEAKING = 0x03;
-/** Head, hands and feet of somebody who wears a headset. Only the game reads
- *  what is inside (its body_frame.gd); a client that does not know this tag
- *  drops it. */
-export const FRAME_BODY = 0x04;
 
 /** Broadcast cadences (DESIGN §6 Stage 2: pose @10Hz, blendshapes @15Hz). */
 export const POSE_BROADCAST_MS = 100;
 export const BLENDSHAPES_BROADCAST_MS = 66;
-/** Hands move faster than people walk: body frames go out at 20Hz. */
-export const BODY_BROADCAST_MS = 50;
 
 /**
  * The 52 MediaPipe FaceLandmarker blendshape categories, IN MODEL OUTPUT
@@ -79,8 +72,7 @@ export const BROW_INNER_UP_INDEX = BLENDSHAPE_NAMES.indexOf('browInnerUp');
 export type AvFrame =
   | { t: 'pose'; x: number; z: number; yaw: number; seat: number }
   | { t: 'blendshapes'; values: Uint8Array }
-  | { t: 'speaking'; speaking: boolean }
-  | { t: 'body'; bytes: Uint8Array };
+  | { t: 'speaking'; speaking: boolean };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const finiteOr = (v: number, fallback: number): number => (Number.isFinite(v) ? v : fallback);
@@ -108,14 +100,6 @@ export function encodeBlendshapesFrame(values: Uint8Array): ArrayBuffer {
 /** Encode a speaking-flag frame (sent on CHANGE, not on a cadence). */
 export function encodeSpeakingFrame(speaking: boolean): ArrayBuffer {
   return new Uint8Array([FRAME_SPEAKING, speaking ? 1 : 0]).buffer;
-}
-
-/** Encode a body frame from the game's own {@link BODY_FRAME_BYTES} bytes. */
-export function encodeBodyFrame(bytes: Uint8Array): ArrayBuffer {
-  const buf = new Uint8Array(1 + BODY_FRAME_BYTES);
-  buf[0] = FRAME_BODY;
-  buf.set(bytes.subarray(0, BODY_FRAME_BYTES), 1);
-  return buf.buffer;
 }
 
 /**
@@ -160,12 +144,6 @@ export function decodeAvFrame(data: unknown): AvFrame | null {
         return null;
       }
       return { t: 'speaking', speaking: bytes[1] === 1 };
-    }
-    case FRAME_BODY: {
-      if (bytes.length !== 1 + BODY_FRAME_BYTES) {
-        return null;
-      }
-      return { t: 'body', bytes: bytes.slice(1) };
     }
     default:
       return null;

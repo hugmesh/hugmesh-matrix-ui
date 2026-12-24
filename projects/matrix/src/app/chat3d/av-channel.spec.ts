@@ -1,11 +1,11 @@
 import {
   AV_CHANNEL_LABEL, BLENDSHAPE_COUNT, BLENDSHAPE_NAMES, EYE_BLINK_LEFT_INDEX,
   EYE_BLINK_RIGHT_INDEX, EYE_LOOK_DOWN_LEFT_INDEX, EYE_LOOK_UP_LEFT_INDEX,
-  BROW_INNER_UP_INDEX, FRAME_BLENDSHAPES, FRAME_BODY, FRAME_POSE, FRAME_SPEAKING,
+  BROW_INNER_UP_INDEX, FRAME_BLENDSHAPES, FRAME_POSE, FRAME_SPEAKING,
   JAW_OPEN_INDEX, blendshapesToBase64, decodeAvFrame, dequantizeBlendshape,
-  encodeBlendshapesFrame, encodeBodyFrame, encodePoseFrame, encodeSpeakingFrame, quantizeBlendshapes,
+  encodeBlendshapesFrame, encodePoseFrame, encodeSpeakingFrame, quantizeBlendshapes,
 } from './av-channel';
-import { BODY_FRAME_BYTES, MAX_POSE_COORD } from './chat3d-bridge';
+import { MAX_POSE_COORD } from './chat3d-bridge';
 
 describe('av-channel — chat3d RTCDataChannel wire format (untrusted peer input)', () => {
   it('locks the channel label and the 52-entry blendshape order the game consumes', () => {
@@ -75,15 +75,6 @@ describe('av-channel — chat3d RTCDataChannel wire format (untrusted peer input
   it('round-trips the speaking flag', () => {
     expect(decodeAvFrame(encodeSpeakingFrame(true))).toEqual({ t: 'speaking', speaking: true });
     expect(decodeAvFrame(encodeSpeakingFrame(false))).toEqual({ t: 'speaking', speaking: false });
-  });
-
-  it('carries a VR body frame unopened, and only at its exact length', () => {
-    const bytes = Uint8Array.from({ length: BODY_FRAME_BYTES }, (_, i) => (i * 7) % 256);
-    const wire = encodeBodyFrame(bytes);
-    expect(wire.byteLength).toBe(90);
-    expect(decodeAvFrame(wire)).toEqual({ t: 'body', bytes });
-    expect(decodeAvFrame(wire.slice(0, 89))).toBeNull();
-    expect(decodeAvFrame(new Uint8Array(91).fill(FRAME_BODY).buffer)).toBeNull();
   });
 
   it('REJECTS junk: wrong lengths, unknown tags, non-buffer data', () => {

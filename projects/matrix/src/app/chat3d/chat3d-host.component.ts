@@ -70,7 +70,7 @@ export const DISABLED_NOTE =
  * carries. Chunked so a multi-hundred-KB image cannot blow the argument limit
  * of `String.fromCharCode(...spread)`.
  */
-export function bytesToBase64(buffer: ArrayBuffer | Uint8Array): string {
+export function bytesToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
   const CHUNK = 0x8000;
@@ -236,10 +236,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
    *  this at 10Hz and relays it to every peer. */
   readonly lastLocalPose = signal<{ x: number; z: number; yaw: number; seat: number } | null>(null);
 
-  /** How I last moved in VR. Not a signal: 20 a second, and nothing on this page
-   *  shows it. `ts` counts up, so that no two frames are the same one. */
-  private lastLocalBody: { bytes: Uint8Array; ts: number } | null = null;
-
   /**
    * MY live face → the game (the desktop-first acceptance: a webcam-only
    * user sees their OWN avatar blink/look/lip-sync). The mesh broadcasts the
@@ -317,9 +313,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
    */
   private startAv(me: string): void {
     this.mesh.poseProvider = () => this.lastLocalPose();
-    this.mesh.bodyProvider = () => this.lastLocalBody;
-    this.mesh.onPeerBody = (userId, bytes) =>
-      this.send(hostMsg.body(userId, bytesToBase64(bytes)));
     this.mesh.blendshapesProvider = () => this.faceTrack.latestQuantized();
     this.mesh.onPeerPose = (userId, pose) =>
       this.send(hostMsg.pose(userId, pose.x, pose.z, pose.yaw, pose.seat));
@@ -712,9 +705,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
         break; // the handshake itself carries no payload
       case 'localPose':
         this.lastLocalPose.set({ x: msg.x, z: msg.z, yaw: msg.yaw, seat: msg.seat });
-        break;
-      case 'localBody':
-        this.lastLocalBody = { bytes: msg.bytes, ts: (this.lastLocalBody?.ts ?? 0) + 1 };
         break;
       case 'mediaActivate': {
         const p = this.currentPlacements.get(msg.surfaceId);
