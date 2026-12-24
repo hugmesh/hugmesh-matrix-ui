@@ -47,6 +47,8 @@ class MeshStub {
   callMemberNote = signal('');
   poseProvider: (() => unknown) | null = null;
   blendshapesProvider: (() => unknown) | null = null;
+  bodyProvider: (() => { bytes: Uint8Array; ts: number } | null) | null = null;
+  onPeerBody: ((userId: string, bytes: Uint8Array) => void) | null = null;
   onPeerPose: ((userId: string, pose: { x: number; z: number; yaw: number; seat: number }) => void) | null = null;
   onPeerOpenness: ((userId: string, openness: number) => void) | null = null;
   onPeerBlendshapes: ((userId: string, values: Uint8Array) => void) | null = null;
@@ -681,6 +683,21 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
     expect(component.lastLocalPose()).toEqual({ x: 1, z: 2, yaw: 0.25, seat: 4 });
     // The mesh's 10Hz pose tick reads exactly this via the provider the host wired.
     expect(mesh.poseProvider!()).toEqual({ x: 1, z: 2, yaw: 0.25, seat: 4 });
+  });
+
+  it('how I move in VR goes out to the others, and how they move comes in', async () => {
+    await create([enabledConfig()]);
+    expect(mesh.bodyProvider!()).toBeNull();
+    const bytes = new Uint8Array(89).fill(65);
+    const b64 = btoa(String.fromCharCode(...bytes));
+    deliver({ v: 1, t: 'localBody', b64 });
+    const first = mesh.bodyProvider!()!;
+    expect(first.bytes).toEqual(bytes);
+    deliver({ v: 1, t: 'localBody', b64 }); // holding still is a new frame too
+    expect(mesh.bodyProvider!()!.ts).not.toBe(first.ts);
+    deliver({ v: 1, t: 'ready' });
+    mesh.onPeerBody!('@bob:test', bytes);
+    expect(posted[posted.length - 1]).toEqual(jasmine.objectContaining({ t: 'body', args: ['@bob:test', b64] }));
   });
 
   it('Enter VR posts ONLY once the game is ready (a queued enterVR would lose its user gesture)', async () => {

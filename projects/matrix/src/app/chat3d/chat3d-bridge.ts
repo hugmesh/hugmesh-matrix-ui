@@ -61,7 +61,7 @@ export function chat3dFrameUrl(gamesBase: string, hostOrigin: string): string {
 
 /** Message types the HOST sends INTO the game (the §5 Chat3D call surface). */
 export const HOST_TO_GAME_TYPES = [
-  'roster', 'avatar', 'pose', 'openness', 'blendshapes', 'speaking',
+  'roster', 'avatar', 'pose', 'body', 'openness', 'blendshapes', 'speaking',
   'expression', 'sticker', 'placeMedia', 'clearMedia', 'stage', 'setLocal', 'enterVR',
 ] as const;
 export type HostToGameType = (typeof HOST_TO_GAME_TYPES)[number];
@@ -69,7 +69,7 @@ export type HostToGameType = (typeof HOST_TO_GAME_TYPES)[number];
 /** Message types the GAME sends OUT to the host (the §5 callback surface,
  *  plus the `ready` bridge handshake the games shim emits once its JS side is
  *  listening — outbound messages queue until it arrives). */
-export const GAME_TO_HOST_TYPES = ['ready', 'localPose', 'mediaActivate', 'vrState'] as const;
+export const GAME_TO_HOST_TYPES = ['ready', 'localPose', 'localBody', 'mediaActivate', 'vrState'] as const;
 export type GameToHostType = (typeof GAME_TO_HOST_TYPES)[number];
 
 /** A versioned envelope heading INTO the game. */
@@ -101,11 +101,17 @@ export const MAX_POSE_COORD = 64;
 /** Seat anchors are 0..15 (16-seat ring); -1 = standing/no seat. */
 export const MIN_SEAT = -1;
 export const MAX_SEAT = 15;
+/** One moment of a VR player's head, hands and feet: the numeric twin of the
+ *  game's `body_frame.gd` SIZE. This page carries the bytes and never opens
+ *  them; the receiving game checks every number in them. */
+export const BODY_FRAME_BYTES = 89;
+const BODY_FRAME_BASE64 = /^[A-Za-z0-9+/]{119}=$/;
 
 /** A validated game→host message after {@link parseGameMessage}. */
 export type GameMessage =
   | { t: 'ready' }
   | { t: 'localPose'; x: number; z: number; yaw: number; seat: number }
+  | { t: 'localBody'; bytes: Uint8Array }
   | { t: 'mediaActivate'; surfaceId: string }
   | { t: 'vrState'; active: boolean };
 
@@ -153,6 +159,13 @@ export function parseGameMessage(data: unknown): GameMessage | null {
         seat: typeof seat === 'number' && Number.isInteger(seat) ? clamp(seat, MIN_SEAT, MAX_SEAT) : MIN_SEAT,
       };
     }
+    case 'localBody': {
+      const b64 = obj['b64'];
+      if (typeof b64 !== 'string' || !BODY_FRAME_BASE64.test(b64)) {
+        return null;
+      }
+      return { t: 'localBody', bytes: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) };
+    }
     case 'mediaActivate': {
       const surfaceId = obj['surfaceId'];
       if (typeof surfaceId !== 'string' || !SURFACE_ID_PATTERN.test(surfaceId)) {
@@ -188,6 +201,7 @@ export const HOST_CALL_SIGNATURES: Readonly<Record<HostToGameType, readonly stri
   roster: ['json'],
   avatar: ['userId', 'configJson'],
   pose: ['userId', 'x', 'z', 'yaw', 'seat'],
+  body: ['userId', 'b64'],
   openness: ['userId', 'f'],
   blendshapes: ['userId', 'b64'],
   speaking: ['userId', 'value'],
@@ -247,6 +261,8 @@ export const hostMsg = {
     envelope('avatar', [userId, config === null ? null : JSON.stringify(config)]),
   pose: (userId: string, x: number, z: number, yaw: number, seat: number): HostEnvelope =>
     envelope('pose', [userId, x, z, yaw, seat]),
+  body: (userId: string, b64: string): HostEnvelope =>
+    envelope('body', [userId, b64]),
   openness: (userId: string, value: number): HostEnvelope =>
     envelope('openness', [userId, value]),
   blendshapes: (userId: string, values: string): HostEnvelope =>

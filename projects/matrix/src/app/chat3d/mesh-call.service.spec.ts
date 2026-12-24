@@ -6,7 +6,7 @@ import {
   MeshPcLike, REOFFER_COOLDOWN_MS, SFU_FALLBACK_TICKS,
 } from './mesh-call.service';
 import {
-  BLENDSHAPE_COUNT, JAW_OPEN_INDEX, encodeBlendshapesFrame, encodePoseFrame,
+  BLENDSHAPE_COUNT, JAW_OPEN_INDEX, decodeAvFrame, encodeBlendshapesFrame, encodeBodyFrame, encodePoseFrame,
   encodeSpeakingFrame, FRAME_SPEAKING,
 } from './av-channel';
 import { MatrixRtcService, RtcGroupSession, RtcJoinResult } from '../rtc/matrix-rtc.service';
@@ -699,6 +699,32 @@ describe('MeshCallService (full-mesh legacy m.call signalling + chat3d data chan
       chan.readyState = 'open';
       svc.tickPose();
       expect(chan.sent.length).toBe(1); // no pose yet ⇒ nothing sent
+    });
+
+    it('broadcasts each VR body frame once, and nothing after leaving VR', async () => {
+      const chan = await connectedChannel();
+      const bytes = new Uint8Array(89).fill(9);
+      svc.tickBody();
+      expect(chan.sent.length).toBe(0); // no headset
+      svc.bodyProvider = () => ({ bytes, ts: 1 });
+      svc.tickBody();
+      svc.tickBody();
+      expect(chan.sent.length).toBe(1);
+      expect(decodeAvFrame(chan.sent[0])).toEqual({ t: 'body', bytes });
+      svc.bodyProvider = () => ({ bytes, ts: 2 });
+      svc.tickBody();
+      expect(chan.sent.length).toBe(2);
+    });
+
+    it('hands a peer\'s VR body frame on under the peer\'s own name', async () => {
+      const chan = await connectedChannel();
+      const got: [string, Uint8Array][] = [];
+      svc.onPeerBody = (u, b) => got.push([u, b]);
+      const bytes = new Uint8Array(89).fill(3);
+      chan.onmessage!({ data: encodeBodyFrame(bytes) } as MessageEvent);
+      chan.onmessage!({ data: encodeBodyFrame(bytes).slice(1) } as MessageEvent);
+      expect(got.length).toBe(1);
+      expect(got[0][1]).toEqual(bytes);
     });
 
     it('broadcasts blendshapes only when a NEW vector exists (ts-diffed)', async () => {
