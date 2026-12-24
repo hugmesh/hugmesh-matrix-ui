@@ -37,7 +37,7 @@ export const SURFACE_ID_PATTERN = /^(table-[1-6]|screen-[1-4]|stage)$/;
 export const STAGE_SURFACE_ID = 'stage';
 
 /** What a placed timeline item renders as on its surface. */
-export const PLACEMENT_KINDS = ['image', 'file', 'video', 'thread', 'youtube'] as const;
+export const PLACEMENT_KINDS = ['image', 'file', 'video', 'thread'] as const;
 export type PlacementKind = (typeof PLACEMENT_KINDS)[number];
 /** Kind a malformed `kind` falls back to (renders as a label plaque, no bytes). */
 export const DEFAULT_PLACEMENT_KIND: PlacementKind = 'file';
@@ -60,8 +60,6 @@ export interface Chat3dPlacement {
   kind: PlacementKind;
   /** Short human label shown on the surface plaque. */
   label: string;
-  /** When a `youtube` video was put up (ms since 1970): where in it everybody is. */
-  startedAt?: number;
 }
 
 /** The shared per-room 3D scene: which channel items sit on which surfaces. */
@@ -103,7 +101,6 @@ export function parseChat3dSceneState(raw: unknown): Chat3dSceneState | null {
     }
     const kind = p['kind'];
     const label = p['label'];
-    const startedAt = p['startedAt'];
     taken.add(surfaceId);
     placements.push({
       surfaceId,
@@ -112,8 +109,6 @@ export function parseChat3dSceneState(raw: unknown): Chat3dSceneState | null {
         ? (kind as PlacementKind)
         : DEFAULT_PLACEMENT_KIND,
       label: typeof label === 'string' ? label.slice(0, MAX_PLACEMENT_LABEL_LENGTH) : '',
-      ...(kind === 'youtube' && Number.isSafeInteger(startedAt) && (startedAt as number) > 0
-        ? { startedAt: startedAt as number } : {}),
     });
   }
   return { placements };
@@ -189,7 +184,9 @@ export class Chat3dSceneService {
     }
     const normalized = parseChat3dSceneState(state) ?? { placements: [] };
     const content = {
-      placements: normalized.placements,
+      placements: normalized.placements.map((p) => ({
+        surfaceId: p.surfaceId, eventId: p.eventId, kind: p.kind, label: p.label,
+      })),
     };
     try {
       await this.matrix.setStateEvent(roomId, CHAT3D_SCENE_TYPE, content);
