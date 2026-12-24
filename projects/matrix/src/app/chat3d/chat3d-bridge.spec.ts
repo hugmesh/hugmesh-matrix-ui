@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import {
-  BODY_FRAME_BYTES,
   CHAT3D_BUNDLE_PATH,
   CHAT3D_PROTOCOL_VERSION,
   GAMES_BASE_URL,
@@ -101,16 +100,6 @@ describe('parseGameMessage (untrusted iframe input)', () => {
     expect(parseGameMessage({ v: 1, t: 'ready' })).toEqual({ t: 'ready' });
   });
 
-  it('takes a VR body frame of exactly the right size from the game, and nothing else', () => {
-    const bytes = Uint8Array.from({ length: BODY_FRAME_BYTES }, (_, i) => 255 - i);
-    const b64 = btoa(String.fromCharCode(...bytes));
-    expect(parseGameMessage({ v: 1, t: 'localBody', b64 })).toEqual({ t: 'localBody', bytes });
-    for (const bad of [undefined, 7, '', b64.slice(4), b64 + 'AAAA', '!'.repeat(120), btoa('x'.repeat(90))]) {
-      expect(parseGameMessage({ v: 1, t: 'localBody', b64: bad })).toBeNull();
-    }
-    expect(decodeAsGame(hostMsg.body('@bob:test', b64) as Record<string, unknown>)).toEqual(['@bob:test', b64]);
-  });
-
   it('clamps localPose coords, wraps yaw, and integer-bounds the seat', () => {
     const pose = parseGameMessage({ v: 1, t: 'localPose', x: 1e9, z: -1e9, yaw: 0.5, seat: 3 })!;
     expect(pose).toEqual({ t: 'localPose', x: MAX_POSE_COORD, z: -MAX_POSE_COORD, yaw: 0.5, seat: 3 });
@@ -199,7 +188,6 @@ describe('hostMsg (outbound §5 envelope builders)', () => {
         roster: ['json'],
         avatar: ['userId', 'configJson'],
         pose: ['userId', 'x', 'z', 'yaw', 'seat'],
-      body: ['userId', 'b64'],
         openness: ['userId', 'f'],
         blendshapes: ['userId', 'b64'],
         speaking: ['userId', 'value'],
