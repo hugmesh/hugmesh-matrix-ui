@@ -7,21 +7,6 @@
       Loading the 3D room…
     </span>
     <span *ngIf="vrActive()" class="vr-badge" data-testid="chat3d-vr-badge" role="status">VR session active</span>
-    @if (seated()) {
-      <button type="button" data-testid="btn-chat3d-stand" (click)="standUp()">Stand up</button>
-    }
-    <button type="button" data-testid="btn-chat3d-mic" [attr.aria-pressed]="mesh.micLive()"
-            [disabled]="micBusy() || !mesh.active()" (click)="toggleMic()">
-      {{ mesh.micLive() ? 'Turn microphone off' : 'Turn microphone on' }}
-    </button>
-    <button type="button" data-testid="btn-chat3d-camera" [attr.aria-pressed]="cameraOn()"
-            [disabled]="!mesh.active()" (click)="toggleCamera()">
-      {{ cameraOn() ? 'Turn camera off' : 'Move with my camera' }}
-    </button>
-    <button type="button" data-testid="btn-chat3d-share" [attr.aria-pressed]="sharing()"
-            [disabled]="!sharing() && !!shareHelp()" [title]="shareHelp()" (click)="toggleShare()">
-      {{ sharing() ? 'Stop sharing' : 'Show a window on the TV' }}
-    </button>
     <button type="button" data-testid="btn-chat3d-media-panel"
             [attr.aria-expanded]="mediaPanelOpen()"
             (click)="toggleMediaPanel()">Add or show media</button>
@@ -36,23 +21,18 @@
             [disabled]="!ready()" aria-describedby="c3d-vr-help"
             (click)="enterVr()">Enter VR</button>
   </header>
-  <details class="how">
-    <summary>How to walk, sit and use VR here</summary>
-    <p id="c3d-vr-help" class="field-help" data-testid="c3d-vr-help">
-      In a headset's browser (such as Meta Quest), press this and then the large Enter VR button that
-      appears in the room. To leave VR, point at the red Leave VR sign by your right hand and pinch or
-      pull the trigger, twice. In VR the left stick walks and the right one turns you. Without a headset, click
-      the floor to walk and a cushion to sit; click the floor, press Space or use Stand up to get up again.
-      Open the room on your computer as well, and its camera and microphone help your character in VR.
-    </p>
-    <p id="c3d-stage-help" class="field-help" data-testid="c3d-stage-help">
-      <ng-container *ngIf="stageHelp(); else stageOpen">{{ stageHelp() }}</ng-container>
-      <ng-template #stageOpen>
-        Steps your character onto the spotlit stage platform for everyone in the room. One person
-        holds it at a time.
-      </ng-template>
-    </p>
-  </details>
+  <p id="c3d-vr-help" class="field-help" data-testid="c3d-vr-help">
+    In a headset's browser (such as Meta Quest), press this and then the large Enter VR button that
+    appears in the room. To leave VR, point at the red Leave VR sign by your right hand and pinch or
+    pull the trigger, twice. Without a headset the room stays on screen with mouse and keyboard controls.
+  </p>
+  <p id="c3d-stage-help" class="field-help" data-testid="c3d-stage-help">
+    <ng-container *ngIf="stageHelp(); else stageOpen">{{ stageHelp() }}</ng-container>
+    <ng-template #stageOpen>
+      Steps your character onto the spotlit stage platform for everyone in the room. One person
+      holds it at a time.
+    </ng-template>
+  </p>
   <p *ngIf="stageHolder() && !onStage()" class="field-help" data-testid="chat3d-stage-holder"
      role="status" aria-live="polite">
     {{ stageHolder() }} is on the stage.
@@ -64,10 +44,6 @@
      role="status" aria-live="polite">
     {{ note }}
   </p>
-  <p *ngIf="linkNote()" class="field-help link-note" data-testid="chat3d-link-note" role="status" aria-live="polite">
-    {{ linkNote() }}
-  </p>
-  <p *ngIf="shareNote()" class="field-help" data-testid="chat3d-share-note" role="alert">{{ shareNote() }}</p>
   <p *ngIf="avatarNote()" class="field-help" data-testid="chat3d-avatar-note" role="status" aria-live="polite">
     {{ avatarNote() }}
   </p>
@@ -85,7 +61,6 @@
          NO sandbox attribute ON PURPOSE: Godot needs full script/wasm execution;
          the cross-origin iframe boundary (games origin ≠ this origin) plus the
          origin-checked postMessage bridge is the isolation model. -->
-    <div class="stage">
     <iframe #gameFrame
             class="game-frame"
             data-testid="chat3d-frame"
@@ -94,10 +69,7 @@
             allow="xr-spatial-tracking; microphone; camera; autoplay"
             referrerpolicy="no-referrer"></iframe>
 
-    <hug-chat3d-video [roomId]="roomId" [placed]="placed()" [corners]="screenCorners()" [vr]="vrActive()"
-        [mayPlace]="mayPlace()" [shared]="shared()" (watching)="onWatching($event)" (live)="onLive($event)"
-        (picture)="onPicture($event)" (stopShare)="stopShare()"></hug-chat3d-video>
-    </div>
+    <hug-chat3d-video [roomId]="roomId" [placed]="placed()" [activated]="activatedPlacement()"></hug-chat3d-video>
 
     <!-- Channel media → scene surfaces (placement writes; the poll above
          pushes them into the game with texture bytes). -->

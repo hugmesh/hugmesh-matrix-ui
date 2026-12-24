@@ -30,20 +30,6 @@ class FakeChannel implements MeshChannelLike {
   }
 }
 
-class FakeSender {
-  constructor(public track: MediaStreamTrack | null, private readonly log: unknown[]) {
-    if (track) {
-      log.push(track);
-    }
-  }
-  async replaceTrack(track: MediaStreamTrack | null): Promise<void> {
-    if (track && track !== this.track) {
-      this.log.push(track);
-    }
-    this.track = track;
-  }
-}
-
 class FakePc implements MeshPcLike {
   localDescription: RTCSessionDescriptionInit | null = null;
   remoteDescription: RTCSessionDescriptionInit | null = null;
@@ -72,18 +58,9 @@ class FakePc implements MeshPcLike {
   async addIceCandidate(c: RTCIceCandidateInit): Promise<void> {
     this.addedCandidates.push(c);
   }
-  lanes: { kind: string; sender: FakeSender; direction: string }[] = [];
-  /** What the first lane, the voice, sends now. */
-  addTransceiver(what: MediaStreamTrack | string): { sender: FakeSender; direction: string } {
-    const lane = { kind: String(what), sender: new FakeSender(typeof what === 'string' ? null : what, this.tracks), direction: 'sendrecv' };
-    this.lanes.push(lane);
-    return lane;
-  }
-  getTransceivers(): { sender: FakeSender; direction: string }[] {
-    if (!this.lanes.length && this.remoteDescription) {
-      this.lanes = ['audio', 'video', 'audio'].map((kind) => ({ kind, sender: new FakeSender(null, this.tracks), direction: 'recvonly' }));
-    }
-    return this.lanes;
+  addTrack(track: MediaStreamTrack, _stream: MediaStream): unknown {
+    this.tracks.push(track);
+    return undefined;
   }
   createDataChannel(label: string): MeshChannelLike {
     const c = new FakeChannel(label);
@@ -688,134 +665,16 @@ describe('MeshCallService (full-mesh legacy m.call signalling + chat3d data chan
     expect(pcs[0].tracks.length).toBe(0);                // just no local audio
   });
 
-  it('adds the shared mic track to every pair, and turning the mic off lets go of it', async () => {
+  it('adds the shared mic track to every pair when the mic is live, and setMicEnabled toggles it', async () => {
     await join(ME, true);
     svc.setParticipants([HIGHER]);
     await flush();
     expect(svc.micLive()).toBeTrue();
     expect(pcs[0].tracks.length).toBe(1);
-    const voice = pcs[0].lanes[0].sender;
-    await svc.setMic(false);
-    expect(localTracks[0].stop).toHaveBeenCalled();
-    expect(voice.track).toBeNull();
-    expect(svc.micLive()).toBeFalse();
-    await svc.setMic(true);
-    expect(voice.track).toBe(localTracks[0]);
-    expect(svc.micLive()).toBeTrue();
-  });
-
-  it('somebody without a microphone still opens a voice lane, so that they hear the others', async () => {
-    await join(ME, false);
-    svc.setParticipants([HIGHER]);
-    await flush();
-    expect(pcs[0].lanes.map((l) => l.kind)).toEqual(['audio', 'video', 'audio']);
-    expect(pcs[0].lanes[0].direction).toBe('sendrecv');
-  });
-
-  it('the microphone of my other device speaks while this one has none', async () => {
-    await join(ME, false);
-    svc.setParticipants([HIGHER]);
-    await flush();
-    const lent = new AudioContext().createMediaStreamDestination().stream.getAudioTracks()[0];
-    svc.lendMic(lent);
-    await flush();
-    const voice = pcs[0].lanes[0].sender;
-    expect(voice.track).toBe(lent);
-    await svc.setMic(true);
-    expect(voice.track).toBe(localTracks[0]);
-    await svc.setMic(false);
-    expect(voice.track).toBe(lent);
-  });
-
-  describe('one person on two devices', () => {
-    it('on hold it calls nobody; as the helper it lets go of everybody and says they moved', async () => {
-      await join(ME, false);
-      void svc.setRole('hold');
-      svc.setParticipants([HIGHER]);
-      await flush();
-      expect(sentSignals('m.call.invite').length).toBe(0);
-      await svc.setRole('active');
-      await flush();
-      expect(sentSignals('m.call.invite').length).toBe(1);
-      await svc.setRole('helper');
-      expect(sentSignals('m.call.hangup')[0]['reason']).toBe('replaced');
-      expect(pcs[0].closed).toBeTrue();
-      svc.setParticipants([HIGHER]);
-      await flush();
-      expect(sentSignals('m.call.invite').length).toBe(1);
-    });
-
-    it('somebody who changes device is called back at once, not after the pause', async () => {
-      await join(ME, false);
-      svc.setParticipants([HIGHER]);
-      await flush();
-      const callId = sentSignals('m.call.invite')[0]['call_id'];
-      matrix.roomEvents.and.resolveTo([callEvent('m.call.hangup', HIGHER, { call_id: callId, reason: 'replaced' })]);
-      await svc.pumpOnce();
-      svc.setParticipants([HIGHER]);
-      await flush();
-      expect(sentSignals('m.call.invite').length).toBe(2);
-    });
-
-    it('an invite from their other device replaces the connected pair', async () => {
-      await join(HIGHER, false);
-      svc.setParticipants([ME]);
-      const invite = (party: string) => callEvent('m.call.invite', ME, {
-        call_id: `${MESH_CALL_ID_PREFIX}${party}`, party_id: party, invitee: HIGHER, lifetime: INVITE_LIFETIME_MS, offer: {},
-      });
-      matrix.roomEvents.and.resolveTo([invite('one')]);
-      await svc.pumpOnce();
-      pcs[0].connectionState = 'connected';
-      pcs[0].onconnectionstatechange!();
-      matrix.roomEvents.and.resolveTo([invite('two')]);
-      await svc.pumpOnce();
-      expect(pcs[0].closed).toBeTrue();
-      expect(pcs.length).toBe(2);
-      expect(sentSignals('m.call.answer').length).toBe(2);
-    });
-
-    it('hands on what my other page signals, but not what it signalled before I came', async () => {
-      const heard: string[] = [];
-      svc.onOwnSignal = (_t, content) => heard.push(String(content['party_id']));
-      const own = (party: string) => callEvent('m.call.invite', ME, { call_id: `${MESH_CALL_ID_PREFIX}own-1`, party_id: party });
-      const old = own('old');
-      await join(ME, false);
-      matrix.roomEvents.and.resolveTo([old]);
-      await svc.skipOwnHistory();
-      matrix.roomEvents.and.resolveTo([own('new'), own(svc.partyId), old]);
-      await svc.pumpOnce();
-      expect(heard).toEqual(['new']);
-    });
-  });
-
-  it('a pair that failed is called again after the pause', async () => {
-    await join(ME, false);
-    svc.setParticipants([HIGHER]);
-    await flush();
-    pcs[0].connectionState = 'failed';
-    pcs[0].onconnectionstatechange!();
-    svc.setParticipants([HIGHER]);
-    await flush();
-    expect(pcs.length).toBe(1);
-    fakeNow += REOFFER_COOLDOWN_MS + 1;
-    svc.setParticipants([HIGHER]);
-    await flush();
-    expect(pcs.length).toBe(2);
-  });
-
-  it('a shared window goes out on the picture lane and is announced', async () => {
-    await join(ME, false);
-    svc.setParticipants([HIGHER]);
-    await flush();
-    const stream = document.createElement('canvas').captureStream(1);
-    svc.setShare({ surfaceId: 'screen-1', stream });
-    await flush();
-    expect(pcs[0].lanes[1].sender.track).toBe(stream.getVideoTracks()[0]);
-    expect(decodeAvFrame(pcs[0].channels[0].sent.at(-1))).toEqual({ t: 'screen', surfaceId: 'screen-1' });
-    svc.setShare(null);
-    await flush();
-    expect(pcs[0].lanes[1].sender.track).toBeNull();
-    expect(decodeAvFrame(pcs[0].channels[0].sent.at(-1))).toEqual({ t: 'screen', surfaceId: null });
+    svc.setMicEnabled(false);
+    expect((localTracks[0] as unknown as { enabled: boolean }).enabled).toBeFalse();
+    svc.setMicEnabled(true);
+    expect((localTracks[0] as unknown as { enabled: boolean }).enabled).toBeTrue();
   });
 
   describe('chat3d data channel traffic', () => {

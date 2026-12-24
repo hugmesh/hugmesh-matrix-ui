@@ -89,15 +89,14 @@
       <label for="c3d-cam" class="check">
         <input id="c3d-cam" type="checkbox" data-testid="input-chat3d-camera"
                [(ngModel)]="cameraEnabled" aria-describedby="c3d-cam-help" />
-        Move with my camera
+        Camera face tracking
       </label>
       <p id="c3d-cam-help" class="field-help" data-testid="chat3d-camera-help">
-        Your character does what your camera sees: face, head, arms, hands and body, and your legs
-        when you stand far enough back. Leaving this on opens your camera as soon
+        Drives your character's face from your camera. Leaving this on opens your camera as soon
         as you enter, and your browser asks first — unless you already granted this site the
         camera, in which case it opens with no further prompt. All processing happens on your
-        device: camera frames never leave it, and only numbers for the shape of your face and
-        the places of your joints are sent to the other members.
+        device: camera frames never leave it, and only the resulting face-shape numbers are sent
+        to the other members.
       </p>
     </fieldset>
 

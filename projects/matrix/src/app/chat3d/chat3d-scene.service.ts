@@ -4,9 +4,7 @@ import {
   DEFAULT_SCENE_MIN_POWER_LEVEL,
   SceneRateLimiter,
   parseRoomPowerLevels,
-  requiredScenePowerLevel,
   senderMayDriveScene,
-  senderPowerLevel,
 } from '../vn/scenes/vn-scene-moderation';
 import {
   CHAT3D_STATE_TYPE, Chat3dState, LEGACY_CHAT3D_STATE_TYPES, parseChat3dState,
@@ -62,7 +60,7 @@ export interface Chat3dPlacement {
   kind: PlacementKind;
   /** Short human label shown on the surface plaque. */
   label: string;
-  /** When a video was put up (ms since 1970): where in it everybody is. */
+  /** When a `youtube` video was put up (ms since 1970): where in it everybody is. */
   startedAt?: number;
 }
 
@@ -114,7 +112,7 @@ export function parseChat3dSceneState(raw: unknown): Chat3dSceneState | null {
         ? (kind as PlacementKind)
         : DEFAULT_PLACEMENT_KIND,
       label: typeof label === 'string' ? label.slice(0, MAX_PLACEMENT_LABEL_LENGTH) : '',
-      ...((kind === 'youtube' || kind === 'video') && Number.isSafeInteger(startedAt) && (startedAt as number) > 0
+      ...(kind === 'youtube' && Number.isSafeInteger(startedAt) && (startedAt as number) > 0
         ? { startedAt: startedAt as number } : {}),
     });
   }
@@ -285,14 +283,4 @@ export class Chat3dSceneService {
     }
     return limiter;
   }
-}
-
-/** Whether this member may put things on the room's screens: exactly those whom
- *  the homeserver lets change the scene, while the room allows media at all. */
-export function mayPlaceMedia(stateEvents: TimelineEvent[], userId: string, config: Chat3dState | null): boolean {
-  if (!userId || !config?.enabled || !config.allowMedia) {
-    return false;
-  }
-  const pl = parseRoomPowerLevels(stateEvents.find((e) => e.type === 'm.room.power_levels' && !e.stateKey)?.content);
-  return senderPowerLevel(pl, userId) >= requiredScenePowerLevel(pl, CHAT3D_SCENE_TYPE, 0);
 }

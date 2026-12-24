@@ -1,10 +1,9 @@
 /// <reference lib="webworker" />
-import { FaceLandmarker, FilesetResolver, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { BLENDSHAPE_COUNT } from './blendshape-count';
-import { CameraBody, Landmark } from './camera-body';
 
 /**
- * The camera tracking Web Worker (XR-chat DESIGN §6 Stage 2): MediaPipe
+ * The camera face-tracking Web Worker (XR-chat DESIGN §6 Stage 2): MediaPipe
  * FaceLandmarker in VIDEO running mode, entirely SELF-HOSTED — the wasm
  * runtime is vendored under `assets/mediapipe/wasm/` (see angular.json's
  * `@mediapipe/tasks-vision` asset mapping) and the `face_landmarker.task`
@@ -14,7 +13,7 @@ import { CameraBody, Landmark } from './camera-body';
  * the init message for non-standard hosting.
  *
  * PRIVACY: camera frames come IN (ImageBitmaps, transferred); the only thing
- * that ever goes OUT are the 52 blendshapes and the joints — no image data leaves
+ * that ever goes OUT is the 52-float blendshape vector — no image data leaves
  * this worker in any direction, and the worker itself makes no network calls
  * beyond loading its vendored wasm/model.
  *
@@ -25,10 +24,6 @@ import { CameraBody, Landmark } from './camera-body';
  *   out: {t:'ready', delegate:'GPU'|'CPU'}  | {t:'error', message}
  *   in : {t:'frame', bitmap, ts}            (bitmap transferred)
  *   out: {t:'blendshapes', values: Float32Array(52), ts, face: boolean}
- *   out: {t:'body', values: Float32Array(101) | null, ts}
- *                                           (see camera-body.ts; null = nobody there)
- *   out: {t:'body-ready', ok: boolean}      (the body and hand models load after
- *                                            the face's, and it works without them)
  *   out: {t:'error', message}               (persistent detection failure —
  *                                            see DETECT_FAILURE_LIMIT)
  *   in : {t:'close'}                        → release the landmarker + exit
@@ -44,19 +39,6 @@ import { CameraBody, Landmark } from './camera-body';
  */
 
 let landmarker: FaceLandmarker | null = null;
-let pose: PoseLandmarker | null = null;
-let hands: HandLandmarker | null = null;
-const body = new CameraBody();
-/** Hands take as long as all the rest and are looked for in every other picture. */
-let handsSeen: { world: Landmark[]; image: Landmark[] }[] = [];
-let count = 0;
-/** The models want whole milliseconds that only ever grow and stay under 2^31:
- *  the date in milliseconds stops the body model after a few pictures. */
-let lastTime = 0;
-let reloadBody: (() => Promise<void>) | null = null;
-let bodyReloads = 0;
-/** LIMIT: how often the body models are started again after an error. */
-const MAX_BODY_RELOADS = 5;
 let busy = false;
 
 /** A single bad frame is dropped silently and the next frame retries — but
@@ -144,11 +126,8 @@ async function init(wasmBase: string, modelUrl: string, only?: 'GPU' | 'CPU'): P
         runningMode: 'VIDEO',
         numFaces: 1,
         outputFaceBlendshapes: true,
-        outputFacialTransformationMatrixes: true,
       });
       postMessage({ t: 'ready', delegate });
-      reloadBody = () => initBody(fileset, modelUrl, delegate);
-      void reloadBody();
       return;
     } catch (e) {
       lastError = e;
@@ -157,49 +136,12 @@ async function init(wasmBase: string, modelUrl: string, only?: 'GPU' | 'CPU'): P
   postMessage({ t: 'error', message: String(lastError) });
 }
 
-/** Body and hands, from the models next to the face's. */
-async function initBody(fileset: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>, faceUrl: string,
-  delegate: 'GPU' | 'CPU'): Promise<void> {
-  const model = (name: string) => ({ modelAssetPath: faceUrl.replace(/[^/]*$/, name), delegate });
-  try {
-    const found = await PoseLandmarker.createFromOptions(fileset, {
-      baseOptions: model('pose_landmarker_lite.task'), runningMode: 'VIDEO', numPoses: 1,
-    });
-    hands = await HandLandmarker.createFromOptions(fileset, {
-      baseOptions: model('hand_landmarker.task'), runningMode: 'VIDEO', numHands: 2,
-    });
-    pose = found;
-    postMessage({ t: 'body-ready', ok: true });
-  } catch (e) {
-    postMessage({ t: 'body-ready', ok: false, message: String(e) });
-  }
-}
-
-function detectBody(bitmap: ImageBitmap, ts: number, faceMatrix: ArrayLike<number> | null): void {
-  let world: Landmark[] | null = null;
-  let image: Landmark[] | null = null;
-  if (pose) {
-    const found = pose.detectForVideo(bitmap, ts);
-    world = found.worldLandmarks?.[0] ?? null;
-    image = found.landmarks?.[0] ?? null;
-    if (!image) {
-      handsSeen = [];
-    } else if (hands && ++count % 2 === 0) {
-      const both = hands.detectForVideo(bitmap, ts);
-      handsSeen = both.landmarks.map((l, i) => ({ image: l, world: both.worldLandmarks[i] }));
-    }
-  }
-  const values = body.read({ faceMatrix, world, image, hands: handsSeen }, ts);
-  postMessage({ t: 'body', values, ts }, values ? { transfer: [values.buffer] } : {});
-}
-
-function detect(bitmap: ImageBitmap, sentAt: number): void {
+function detect(bitmap: ImageBitmap, ts: number): void {
   if (!landmarker || busy) {
     bitmap.close();
     return;
   }
   busy = true;
-  const ts = lastTime = Math.max(lastTime + 1, Math.round(performance.now()));
   try {
     const result = landmarker.detectForVideo(bitmap, ts);
     const categories = result.faceBlendshapes?.[0]?.categories ?? [];
@@ -211,21 +153,7 @@ function detect(bitmap: ImageBitmap, sentAt: number): void {
         values[c.index] = c.score;
       }
     }
-    try {
-      detectBody(bitmap, ts, result.facialTransformationMatrixes?.[0]?.data ?? null);
-    } catch (e) {
-      // One bad picture breaks a model for good: start it anew, and let the face
-      // go on meanwhile.
-      pose = hands = null;
-      handsSeen = [];
-      console.warn('[face-track] the body model stopped:', String(e));
-      if (bodyReloads++ < MAX_BODY_RELOADS) {
-        void reloadBody?.();
-      } else {
-        postMessage({ t: 'body-ready', ok: false, message: String(e) });
-      }
-    }
-    postMessage({ t: 'blendshapes', values, ts: sentAt, face: categories.length > 0 }, { transfer: [values.buffer] });
+    postMessage({ t: 'blendshapes', values, ts, face: categories.length > 0 }, { transfer: [values.buffer] });
     consecutiveDetectFailures = 0;
   } catch (e) {
     // A single bad frame is dropped silently; the next frame retries. A
@@ -257,8 +185,6 @@ self.onmessage = (ev: MessageEvent) => {
     case 'close':
       landmarker?.close();
       landmarker = null;
-      pose?.close();
-      hands?.close();
       self.close();
       return;
   }

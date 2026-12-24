@@ -1,6 +1,6 @@
 /** Width : height of each kind of surface, as `room.tscn` builds them. */
 function aspectOf(surfaceId: string): number {
-  return surfaceId.startsWith('table') ? 0.9 / 0.6 : surfaceId === 'stage' ? 2.6 / 1.5 : 16 / 9;
+  return surfaceId.startsWith('table') ? 0.9 / 0.6 : surfaceId === 'stage' ? 2.6 / 1.5 : 3.2 / 1.8;
 }
 
 const HEIGHT = 900;

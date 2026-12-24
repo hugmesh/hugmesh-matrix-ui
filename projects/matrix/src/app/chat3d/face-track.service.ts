@@ -1,6 +1,5 @@
 import { Injectable, signal } from '@angular/core';
 import { BLENDSHAPE_COUNT, quantizeBlendshapes } from './av-channel';
-import { CAMERA_BODY_FLOATS } from './camera-body';
 import { QuantizedBlendshapes } from './mesh-call.service';
 
 /**
@@ -33,10 +32,10 @@ import { QuantizedBlendshapes } from './mesh-call.service';
  *  instead of building a backlog. */
 export const FACE_TRACK_INTERVAL_MS = 50;
 
-/** Capture resolution. A face needs no more than half of it, but the hands of
- *  somebody who stands far enough back to show their legs do. */
-export const FACE_TRACK_WIDTH = 640;
-export const FACE_TRACK_HEIGHT = 480;
+/** Capture resolution — landmarking needs no more than QVGA-ish input, and a
+ *  small bitmap keeps the per-frame transfer + inference cheap. */
+export const FACE_TRACK_WIDTH = 320;
+export const FACE_TRACK_HEIGHT = 240;
 
 /** How long a posted frame may sit unanswered before the gate re-opens — a
  *  worker that dropped a frame (transient decode failure) must not wedge the
@@ -124,12 +123,6 @@ export class FaceTrackService {
   private inFlightSinceMs = 0;
   private quantized: QuantizedBlendshapes | null = null;
 
-  /** Told of every new set of joints ({@link CameraBody}), at the camera's pace. */
-  onBody: ((values: Float32Array) => void) | null = null;
-
-  /** Whether arms, hands and torso are followed too, or only the face. */
-  readonly bodyReady = signal(false);
-
   /**
    * Latest quantized vector + monotonic ts for the mesh broadcast (null until
    * the first detection, and after {@link stop} — the mesh's ts-diffing means
@@ -214,7 +207,6 @@ export class FaceTrackService {
     this.source = null;
     this.inFlight = false;
     this.quantized = null;
-    this.bodyReady.set(false);
     this.blendshapes.set(null);
     this.faceVisible.set(false);
     this.delegate.set(null);
@@ -259,7 +251,7 @@ export class FaceTrackService {
    * quantized broadcast vector and re-opens the frame gate.
    */
   handleWorkerMessage(data: unknown): void {
-    const msg = data as { t?: string; delegate?: string; message?: string; values?: Float32Array; ts?: number; face?: boolean; ok?: boolean } | null;
+    const msg = data as { t?: string; delegate?: string; message?: string; values?: Float32Array; ts?: number; face?: boolean } | null;
     switch (msg?.t) {
       case 'ready': {
         const delegate = msg.delegate === 'GPU' ? 'GPU' : 'CPU';
@@ -285,19 +277,8 @@ export class FaceTrackService {
         }
         return;
       }
-      case 'body-ready':
-        this.bodyReady.set(msg.ok === true);
-        if (msg.ok !== true) {
-          this.note.set('Only your face is tracked: the models for arms and hands could not be loaded.');
-        }
-        return;
-      case 'body':
-        if (msg.values instanceof Float32Array && msg.values.length === CAMERA_BODY_FLOATS) {
-          this.onBody?.(msg.values);
-        }
-        return;
       case 'blendshapes': {
-        this.inFlight = false; // the last word on a picture: the next may come
+        this.inFlight = false;
         const values = msg.values;
         if (!(values instanceof Float32Array) || values.length !== BLENDSHAPE_COUNT) {
           return;

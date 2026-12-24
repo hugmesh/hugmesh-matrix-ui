@@ -283,15 +283,6 @@ input):
   whoever presses Watch, at the moment the others are at (`startedAt`). The room
   shows its still, which the person who added it uploads with the message, so nobody
   else's browser asks YouTube for anything before Watch.
-- **What plays on a screen** (`RoomVideoComponent`, `tv-player.ts`). The game says
-  where the watched screen is in its picture (`surfaceView`), and moves up to it on
-  request (`watch`).
-  - A chat video and a shared window are drawn in the room itself: the host posts
-    their pictures as `ImageBitmap`s (`live`, then `frame` messages), so they are
-    there in VR too. A chat video starts for whoever is in the room.
-  - YouTube only allows its own player, a frame in this page. It is laid exactly over
-    the screen with a CSS transform and driven by `postMessage`; none of its scripts
-    run here. In VR no page is visible, so there one hears it and sees its still.
 - The monitor on the wall shows the chat itself. The host draws it (`chat-wall.ts`)
   and sends it as `placeMedia` for the surface `chat`, which no scene event can name.
 - `net.hugmesh.chat3d.avatar` — state_key is the owner mxid; a Char3DConfig
@@ -309,11 +300,7 @@ pair.
 - When the roster exceeds the room cap, every client computes the **same**
   admitted set (the first `maxParticipants` sorted mxids). A member who is not
   admitted watches, with a room-full note.
-- Each pair has three fixed media lanes (`media-lanes.ts`): voice, a picture and its
-  sound. They are there from the start, so a microphone or a shared window comes and
-  goes without a new negotiation, and somebody without a microphone hears everybody.
-  Only members who may place media can show a window; the receiver checks it.
-- Each pair also carries the **`chat3d` RTCDataChannel** (unordered, no
+- Each pair carries audio and the **`chat3d` RTCDataChannel** (unordered, no
   retransmits). Audio is one shared mic capture; if the mic is refused the client
   listens only and says so. The channel carries binary pose frames at 10Hz,
   quantized 52-byte blendshape vectors at 15Hz, and a speaking flag on change.
@@ -350,26 +337,14 @@ default 8), the mesh asks for a LiveKit focus.
   SFU join fails stays peer-to-peer, with the failing step in its note. The note adds
   that the others have most likely moved, so it may hear no one until it re-enters.
 
-**One person on two devices (`OwnDeviceLink`)**. A headset and a computer signed in as
-the same user are one character. The page that comes second looks for the first with
-an `m.call.invite` to its own user id (`c3d-own-` call ids); only events that the user
-sent themselves count.
-
-- The device that can do VR leads, else the one that was first. It alone talks to the
-  others. The helper hangs up with the reason `replaced`, so they call back at once.
-- The helper lends its camera, its microphone (used while the leading device has none)
-  and a window, and shows how everybody moves. In VR the camera's view of the eyes is
-  left out, since it sees a headset there.
-- When one goes away, the other carries on; it looks for the lost one three times.
-
-**Camera tracking (`FaceTrackService`)** is opt-in (in the
-join menu or in the room). MediaPipe's face, pose and hand models run in a Web Worker
+**Desktop-first face tracking (`FaceTrackService`)** is opt-in, camera only (a
+join-menu toggle). MediaPipe FaceLandmarker runs in a Web Worker
 (`face-track.worker.ts`, VIDEO mode, about 20Hz, GPU delegate with CPU fallback).
 It is **fully self-hosted**: the wasm runtime is copied from the pinned
-`@mediapipe/tasks-vision` npm package, and the models are
+`@mediapipe/tasks-vision` npm package, and the `face_landmarker.task` model is
 vendored under `assets/mediapipe/`. There is no CDN. Camera frames never leave the
-device: only the 52 blendshapes and the joints (`camera-body.ts`: 101 numbers that
-the game turns into its 89-byte body frame) leave the worker. The vector drives eyes, brows and jaw — blinks,
+device: only the 52-float blendshape vector leaves the worker, and only its
+quantized bytes leave the machine. The vector drives eyes, brows and jaw — blinks,
 gaze and lip-sync — on your own avatar locally and on peers' through the data
 channel.
 
