@@ -56,6 +56,8 @@ class MeshStub {
   leave = jasmine.createSpy('leave').and.resolveTo(undefined);
   setParticipants = jasmine.createSpy('setParticipants');
   setMaxParticipants = jasmine.createSpy('setMaxParticipants');
+  setShare = jasmine.createSpy('setShare');
+  ownMic = () => null;
 }
 
 class FaceTrackStub {

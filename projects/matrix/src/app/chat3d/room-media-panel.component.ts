@@ -262,7 +262,7 @@ export class RoomMediaPanelComponent implements OnInit, OnDestroy {
           eventId: item.eventId,
           kind: item.kind,
           label: item.label.slice(0, MAX_PLACEMENT_LABEL_LENGTH),
-          ...(item.kind === 'youtube' && { startedAt: Date.now() }),
+          ...((item.kind === 'youtube' || item.kind === 'video') && { startedAt: Date.now() }),
         },
       ],
     });

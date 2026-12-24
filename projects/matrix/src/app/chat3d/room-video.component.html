@@ -1,27 +1,79 @@
-@if (videos().length || note()) {
-  <section class="room-video" [class.open]="playing()" data-testid="chat3d-video" aria-label="YouTube videos in the room">
-    @if (playing(); as now) {
-      <iframe [src]="now.src" [title]="now.label || 'YouTube video'" data-testid="chat3d-video-player"
+<div #over class="over">
+  @if (playing(); as now) {
+    @if (now.kind === 'youtube') {
+      <iframe #youtube class="tv" [class.mini]="!fitted()" [class.near]="closeUp()" [style.transform]="fitted()"
+              [src]="now.src" [title]="now.label || 'YouTube video'" data-testid="chat3d-video-player"
               allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen
               referrerpolicy="strict-origin-when-cross-origin"></iframe>
-      <button type="button" data-testid="btn-video-close" (click)="close()">Stop watching</button>
+    } @else {
+      <!-- Its pictures go to the screen in the room; here it only makes the sound. -->
+      <video #film class="unseen" playsinline [attr.aria-label]="now.label" data-testid="chat3d-film"></video>
     }
-    @for (video of videos(); track key(video)) {
-      <div class="row">
-        <span class="label">{{ video.label || 'YouTube video' }} <small>on {{ video.surfaceId }}</small></span>
-        <button type="button" [attr.data-testid]="'btn-video-watch-' + video.surfaceId" (click)="watch(video)">
-          {{ playing()?.key === key(video) ? 'Back in step' : 'Watch' }}
+  }
+</div>
+@if (playing() || waiting().length || problem() || loading()) {
+  <section class="bar" data-testid="chat3d-video" aria-label="What plays on the screens in the room">
+    @if (problem()) {
+      <p class="note" role="alert" data-testid="chat3d-video-note">{{ problem() }}</p>
+    }
+    @if (loading()) {
+      <p class="note" role="status">Loading the video…</p>
+    }
+    @if (playing(); as now) {
+      <div class="row now">
+        <strong class="label">{{ now.label || (now.kind === 'youtube' ? 'YouTube video' : 'Video') }}</strong>
+        <button type="button" class="stop" data-testid="btn-video-close" (click)="close()">
+          {{ now.kind === 'window' && shared()?.mine ? 'Stop sharing' : 'Stop watching' }}
         </button>
-        <button type="button" [attr.data-testid]="'btn-video-restart-' + video.surfaceId"
-                (click)="watch(video, true)">From the start</button>
+        @if (now.kind !== 'window' && mayPlace()) {
+          <button type="button" class="stop" [attr.data-testid]="'btn-video-takedown-' + now.surfaceId"
+                  (click)="takeDown(now.surfaceId)">Take it down for everyone</button>
+        }
+      </div>
+      @if (state(); as s) {
+        <div class="row controls" role="group" aria-label="Video controls">
+          @if (now.kind !== 'window') {
+            <button type="button" data-testid="btn-video-toggle" (click)="toggle()">{{ s.playing ? 'Pause' : 'Play' }}</button>
+            <button type="button" aria-label="Back 10 seconds" data-testid="btn-video-back" (click)="skip(-10)">−10 s</button>
+            <button type="button" aria-label="Forward 10 seconds" data-testid="btn-video-forward" (click)="skip(10)">+10 s</button>
+            <input class="seek" type="range" min="0" step="1" aria-label="Position in the video" data-testid="video-seek"
+                   [max]="s.duration || 1" [value]="held() ?? s.time" [disabled]="!s.duration"
+                   [attr.aria-valuetext]="clock(s.time) + ' of ' + clock(s.duration)" (input)="hold($event)" (change)="seekTo($event)" />
+            <span class="time" data-testid="video-time">{{ clock(held() ?? s.time) }} / {{ clock(s.duration) }}</span>
+          }
+          <button type="button" data-testid="btn-video-mute" [attr.aria-pressed]="s.muted" (click)="player()!.mute(!s.muted)">
+            {{ s.muted ? 'Sound on' : 'Mute' }}
+          </button>
+          <input class="volume" type="range" min="0" max="1" step="0.05" aria-label="Volume" data-testid="video-volume"
+                 [value]="s.muted ? 0 : s.volume" (input)="setVolume($event)" />
+          <button type="button" data-testid="btn-video-look" [attr.aria-pressed]="closeUp()" (click)="look(!closeUp())">
+            {{ closeUp() ? 'Look around the room' : 'Move up to the screen' }}
+          </button>
+          <button type="button" data-testid="btn-video-full" (click)="fullScreen()">Full screen</button>
+          @if (now.kind !== 'window') {
+            @if (now.startedAt) {
+              <button type="button" data-testid="btn-video-instep" (click)="inStep()">Join the others</button>
+            }
+            <button type="button" data-testid="btn-video-restart" (click)="player()!.seek(0); player()!.play()">From the start</button>
+          }
+        </div>
+      }
+    }
+    @for (film of waiting(); track key(film)) {
+      <div class="row">
+        <span class="label">{{ film.label || 'Video' }} <small>on {{ film.surfaceId }}</small></span>
+        <button type="button" [attr.data-testid]="'btn-video-watch-' + film.surfaceId" (click)="watch(film)">Watch</button>
+        <button type="button" [attr.data-testid]="'btn-video-restart-' + film.surfaceId"
+                (click)="watch(film, true)">From the start</button>
+        @if (mayPlace()) {
+          <button type="button" [attr.data-testid]="'btn-video-takedown-' + film.surfaceId"
+                  (click)="takeDown(film.surfaceId)">Take down</button>
+        }
+        @if (film.kind === 'youtube') {
+          <small class="help">Watching connects your browser to YouTube. In VR you hear it and see its still: YouTube
+            allows its moving picture only in a page.</small>
+        }
       </div>
     }
-    @if (note()) {
-      <p class="note" role="alert" data-testid="chat3d-video-note">{{ note() }}</p>
-    }
-    <p class="help">
-      Watch joins where the others are. It connects your browser to YouTube. In VR you hear the video
-      and see its still on the screen; the moving picture plays here.
-    </p>
   </section>
 }
