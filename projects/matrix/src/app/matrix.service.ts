@@ -217,7 +217,11 @@ export interface TimelineEvent {
   };
   reactions?: Reaction[];
   edited?: boolean;
+  /** The text of the newest edit by the author, folded in by the timeline (the original keeps its first text). */
+  editedBody?: string;
   redacted?: boolean;
+  /** On an m.room.redaction event: the event it removes. */
+  redacts?: string;
   threadRootId?: string;
   threadReplyCount?: number;
   localEcho?: boolean;
@@ -617,6 +621,7 @@ export class MatrixService {
       senderScreenReaderName: content['com.hugmesh.screen_reader_name'] ?? unsigned['com.hugmesh.screen_reader_name'],
       relatesTo: relates,
       redacted: !!unsigned.redacted_because || e.type === 'm.room.redaction',
+      redacts: typeof (e.redacts ?? content.redacts) === 'string' ? (e.redacts ?? content.redacts) : undefined,
       txnId: unsigned.transaction_id,
     };
     // Optional radio-provenance fragment the mesh bridge appservice attaches to

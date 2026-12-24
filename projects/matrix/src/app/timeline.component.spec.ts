@@ -336,6 +336,42 @@ describe('TimelineComponent', () => {
     expect(component.isMine(msg({ sender: '@alice:test' }))).toBeFalse();
   });
 
+  describe('edits and removals that arrive as events of their own', () => {
+    const edit = (over: Partial<TimelineEvent> = {}) => msg({
+      eventId: '$ed1', originServerTs: 2000, body: '* fixed', content: {
+        msgtype: 'm.text', body: '* fixed', 'm.new_content': { msgtype: 'm.text', body: 'fixed' },
+        'm.relates_to': { rel_type: 'm.replace', event_id: '$e1' },
+      }, relatesTo: { rel_type: 'm.replace', event_id: '$e1' }, ...over,
+    });
+
+    it('shows the edited text on the original and no second row for the edit', async () => {
+      await withEvents([msg(), edit()]);
+      const texts = Array.from(fixture.nativeElement.querySelectorAll('.text')).map((n) => (n as HTMLElement).textContent!.trim());
+      expect(texts).toEqual(['fixed']);
+      expect(fixture.nativeElement.querySelector('[data-testid="edited-marker"]')).toBeTruthy();
+    });
+
+    it('ignores an edit by someone other than the author', async () => {
+      await withEvents([msg(), edit({ sender: '@mallory:test' })]);
+      const texts = Array.from(fixture.nativeElement.querySelectorAll('.text')).map((n) => (n as HTMLElement).textContent!.trim());
+      expect(texts).toEqual(['hi']);
+    });
+
+    it('takes the newest of several edits', async () => {
+      await withEvents([msg(), edit(), edit({ eventId: '$ed2', originServerTs: 3000, content: {
+        msgtype: 'm.text', body: '* newest', 'm.new_content': { msgtype: 'm.text', body: 'newest' },
+        'm.relates_to': { rel_type: 'm.replace', event_id: '$e1' } } })]);
+      const texts = Array.from(fixture.nativeElement.querySelectorAll('.text')).map((n) => (n as HTMLElement).textContent!.trim());
+      expect(texts).toEqual(['newest']);
+    });
+
+    it('removes the text of a message another client deleted (a redaction event arrives)', async () => {
+      await withEvents([msg(), msg({ eventId: '$r1', type: 'm.room.redaction', redacts: '$e1', originServerTs: 2500, content: {}, body: undefined })]);
+      expect(fixture.nativeElement.querySelector('[data-testid="redacted-marker"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelectorAll('.text').length).toBe(0);
+    });
+  });
+
   // ───────── USER-SITUATIONAL: role/ownership-gated redact (Delete) ─────────
   describe('USER-SITUATIONAL — mod-gated redact affordance (canRedact)', () => {
     it('DENIES a plain user the Delete control on another member\'s message', async () => {
