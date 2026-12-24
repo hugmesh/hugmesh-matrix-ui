@@ -1,6 +1,6 @@
 import {
   Component, ElementRef, Input, OnDestroy, OnInit, ViewChild, computed, effect,
-  inject, signal, untracked,
+  inject, signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -10,19 +10,17 @@ import { MatrixService, TimelineEvent, firstStateEvent } from '../matrix.service
 import {
   Chat3dState, Chat3dStateService, parseChat3dState, CHAT3D_STATE_TYPE, LEGACY_CHAT3D_STATE_TYPES,
 } from './chat3d-state.service';
-import { Chat3dSceneService, Chat3dPlacement, mayPlaceMedia } from './chat3d-scene.service';
+import { Chat3dSceneService, Chat3dPlacement } from './chat3d-scene.service';
 import { Chat3dAvatarService, Chat3dAvatarState } from './chat3d-avatar.service';
 import {
   GAMES_BASE_URL, GameMessage, HostEnvelope, MAX_MEDIA_BYTES, chat3dFrameUrl, hostMsg,
-  HOST_TO_GAME_TYPES, HostToGameType, LiveFrame, mxidLocalpart, originAllowed, parseGameMessage, RosterEntry,
+  mxidLocalpart, originAllowed, parseGameMessage, RosterEntry,
 } from './chat3d-bridge';
 import { MeshCallService } from './mesh-call.service';
 import { FaceTrackService } from './face-track.service';
-import { BLENDSHAPE_COUNT, BLENDSHAPE_NAMES, blendshapesToBase64 } from './av-channel';
+import { blendshapesToBase64 } from './av-channel';
 import { RoomMediaPanelComponent } from './room-media-panel.component';
-import { RoomVideoComponent, SharedWindow } from './room-video.component';
-import { OwnDeviceLink } from './own-device-link';
-import { LaneTracks, PICTURE, PICTURE_SOUND, VOICE } from './media-lanes';
+import { RoomVideoComponent } from './room-video.component';
 import { VIDEO_STILL_FIELD } from './room-media-add.service';
 import { surfacePicture } from './surface-picture';
 import { CHAT_WALL_SURFACE, chatLines, drawChatWall } from './chat-wall';
@@ -59,18 +57,6 @@ function mxcOf(value: unknown): string | null {
  *  inside this; the cap is the backstop against a handshake that never comes. */
 export const MAX_QUEUED_ENVELOPES = 256;
 
-/** The TV: the wall screen that shared windows go on. */
-export const SHARE_SURFACE = 'screen-1';
-/** A window whose owner has said nothing for this long is over. */
-const SHARE_SILENCE_MS = 4_000;
-/** After my other device moved me, this one leaves me where I am for so long. */
-const POSE_YIELD_MS = 700;
-/** What my other device may have this room's game do. */
-const LENT_CALLS: readonly HostToGameType[] = ['pose', 'body', 'openness', 'blendshapes', 'speaking'];
-
-/** The mouth and cheeks only: a camera sees a headset where the eyes are. */
-const BELOW_HEADSET = BLENDSHAPE_NAMES.map((name) => /^(jaw|mouth|cheekPuff)/.test(name));
-
 /**
  * LIMIT: participants pushed into the game per poll. The room cap tops out at
  * 16 (CHAT3D_MAX_PARTICIPANTS), so 32 never clips honest use — but the avatar
@@ -90,17 +76,6 @@ export const MAX_ROSTER_ENTRIES = 32;
 export const DISABLED_NOTE =
   'The 3D room has been disabled in this channel. Your microphone, camera and voice '
   + 'connections have been shut down. You can leave this view — nothing more will load.';
-
-const OTHER_DEVICE_WINDOW = 'The window on your computer';
-/** How often a character of mine that is missing from the room is put back. */
-const REPUBLISH_MS = 10_000;
-
-/** Whether this browser can enter VR, which makes it the one worn. */
-async function canDoVr(): Promise<boolean> {
-  const xr = (navigator as { xr?: { isSessionSupported(mode: string): Promise<boolean> } }).xr;
-  const answer = xr?.isSessionSupported('immersive-vr').catch(() => false) ?? false;
-  return Promise.race([answer, new Promise<boolean>((done) => setTimeout(() => done(false), 1_000))]);
-}
 
 /**
  * Texture bytes → the base64 string the §5 `placeMedia(…, pngBase64)` call
@@ -173,7 +148,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
   private readonly gamesBase = inject(GAMES_BASE_URL);
   readonly mesh = inject(MeshCallService);
   readonly faceTrack = inject(FaceTrackService);
-  readonly link = inject(OwnDeviceLink);
 
   /** This remote's mount point — in-app links resolve against it
    *  (see mount-route.ts: absolute links bounce out of the remote). */
@@ -189,7 +163,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
   @Input() cameraEnabled = false;
 
   @ViewChild('gameFrame') frame?: ElementRef<HTMLIFrameElement>;
-  @ViewChild(RoomVideoComponent) video?: RoomVideoComponent;
 
   /** True once the game shim's `ready` handshake arrived (queue flushed). */
   readonly ready = signal(false);
@@ -214,43 +187,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
   readonly mayDriveStage = signal(false);
   /** True while I am the stage holder (the button flips to "Leave the stage"). */
   readonly onStage = computed(() => !!this.myUserId() && this.stageHolder() === this.myUserId());
-  /** Whether I sit, and can get up. */
-  readonly seated = computed(() => (this.lastLocalPose()?.seat ?? -1) >= 0);
-  /** Whether I may put things on the screens of this room. */
-  readonly mayPlace = signal(false);
-  /** Whether my camera is on. */
-  readonly cameraOn = computed(() => ['starting', 'running'].includes(this.faceTrack.status()));
-  readonly micBusy = signal(false);
-  /** Where the watched screen is in the room's picture. */
-  readonly screenCorners = signal<readonly number[]>([]);
-  /** The window that is on the TV: mine, or somebody else's who may. */
-  readonly shared = signal<SharedWindow | null>(null);
-  readonly shareNote = signal('');
-  readonly canShareWindow = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
-  /** Why a window cannot be shared, '' when it can. With my headset linked it can
-   *  always be: then it may be for me alone. */
-  readonly shareHelp = computed(() => (!this.canShareWindow ? 'This browser cannot share a window.'
-    : this.mayPlace() || this.link.role() !== 'alone' ? ''
-      : 'Only members who may place media in this room can show a window on its TV.'));
-  readonly sharing = computed(() => this.shared()?.mine === true);
-
-  /** One person on two devices: who does what. */
-  readonly linkNote = computed(() => {
-    const other = this.link.other();
-    if (!other || this.link.role() === 'alone') {
-      return '';
-    }
-    const here = this.link.role() === 'helper';
-    const name = other.vr ? 'your headset' : here ? 'your other device' : 'your computer';
-    const lent = [here ? this.cameraOn() : other.camera, here ? this.mesh.micLive() : other.mic];
-    const helps = lent[0] && lent[1] ? 'camera and microphone help' : lent[0] ? 'camera helps' : lent[1] ? 'microphone helps' : '';
-    const which = here ? 'This computer\u2019s' : 'Its';
-    return `Linked with ${name}: you are one person in the room. `
-      + (here ? `Sound and voice are on ${name}. ` : '')
-      + (helps ? `${which} ${helps} your character.`
-        : `Turn on the camera or microphone ${here ? 'here' : 'there'} to have it help your character.`);
-  });
-
   /** WHY-helptext when the stage control is greyed (never hidden). */
   readonly stageHelp = computed(() => (this.mayDriveStage()
     ? ''
@@ -268,7 +204,7 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     if (!this.mesh.admitted()) {
       notes.push('The A/V mesh is full for this room — you can watch, but voice and live motion are off until a seat frees up.');
     }
-    if (this.mesh.micNote()) {
+    if (this.micEnabled && this.mesh.micNote()) {
       notes.push(this.mesh.micNote());
     }
     // The TURN note describes the PEER-TO-PEER legs; on the MatrixRTC SFU
@@ -289,7 +225,7 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     if (this.mesh.staleInviteNote()) {
       notes.push(this.mesh.staleInviteNote());
     }
-    if (this.faceTrack.note()) {
+    if (this.cameraEnabled && this.faceTrack.note()) {
       notes.push(this.faceTrack.note());
     }
     return notes;
@@ -330,11 +266,7 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     }
     const quantized = this.faceTrack.latestQuantized();
     if (quantized) {
-      const b64 = blendshapesToBase64(quantized.values);
-      this.send(hostMsg.blendshapes(me, b64));
-      if (this.link.role() === 'helper') {
-        this.link.send({ t: 'face', b64 });
-      }
+      this.send(hostMsg.blendshapes(me, blendshapesToBase64(quantized.values)));
     }
   });
 
@@ -370,7 +302,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
   private readonly textureCache = new Map<string, ArrayBuffer | null>();
 
   private pollTimer: ReturnType<typeof setInterval> | null = null;
-  private lastPublish = 0;
   private readonly onMessage = (ev: MessageEvent) => this.handleMessage(ev);
 
   async ngOnInit(): Promise<void> {
@@ -381,11 +312,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     const me = (await this.matrix.whoami().catch(() => null)) ?? '';
     this.myUserId.set(me);
     if (me) {
-      // My character is here before me: from my other device, or from a page that
-      // was closed without a goodbye.
-      const before = await this.avatars.getAvatarStates(this.roomId).catch(() => ({}));
-      this.maybeElsewhere = me in before;
-      this.lastPublish = Date.now();
       const ok = await this.avatars.publishMyAvatar(this.roomId, me, this.avatar);
       if (!ok) {
         this.avatarNote.set('Could not publish your avatar to the room — other members may see you as a silhouette.');
@@ -409,280 +335,18 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     this.mesh.poseProvider = () => this.lastLocalPose();
     this.mesh.bodyProvider = () => this.lastLocalBody;
     this.mesh.onPeerBody = (userId, bytes) =>
-      this.sendBoth(hostMsg.body(userId, bytesToBase64(bytes)));
-    this.mesh.blendshapesProvider = () => this.myFace();
+      this.send(hostMsg.body(userId, bytesToBase64(bytes)));
+    this.mesh.blendshapesProvider = () => this.faceTrack.latestQuantized();
     this.mesh.onPeerPose = (userId, pose) =>
-      this.sendBoth(hostMsg.pose(userId, pose.x, pose.z, pose.yaw, pose.seat));
+      this.send(hostMsg.pose(userId, pose.x, pose.z, pose.yaw, pose.seat));
     this.mesh.onPeerOpenness = (userId, openness) =>
-      this.sendBoth(hostMsg.openness(userId, openness));
+      this.send(hostMsg.openness(userId, openness));
     this.mesh.onPeerBlendshapes = (userId, values) =>
-      this.sendBoth(hostMsg.blendshapes(userId, blendshapesToBase64(values)));
+      this.send(hostMsg.blendshapes(userId, blendshapesToBase64(values)));
     this.mesh.onPeerSpeaking = (userId, speaking) =>
-      this.sendBoth(hostMsg.speaking(userId, speaking));
-    this.mesh.onPeerScreen = (userId, surfaceId, stream) => this.peerScreen(userId, surfaceId, stream);
-    this.mesh.onOwnSignal = (type, content, ts) => void this.link.handle(type, content, ts);
-    this.mesh.onSignalsRead = () => this.link.looked();
-    this.mesh.onMicChange = () => this.tellLink();
-    this.mesh.onSetUp = () => void this.startLink(me);
-    this.link.onHelper = () => this.mesh.setRole('helper');
-    this.link.onActive = () => void this.mesh.setRole('active');
-    this.link.onMessage = (msg) => this.fromMyOtherDevice(msg);
-    this.link.onTracks = (tracks) => this.lentTracks(tracks);
-    this.faceTrack.onBody = (joints) => this.cameraSees(joints);
+      this.send(hostMsg.speaking(userId, speaking));
     void this.mesh.join(this.roomId, me, { micEnabled: this.micEnabled });
     if (this.cameraEnabled) {
-      void this.faceTrack.start();
-    }
-  }
-
-  // ─────────────────────── One person on two devices ───────────────────────
-
-  private maybeElsewhere = false;
-  /** The face that my other device's camera sees. */
-  private lentFace: { values: Uint8Array; ts: number } | null = null;
-  private lentWindow: MediaStream | null = null;
-  private myWindow: MediaStream | null = null;
-  private movedByOther = 0;
-  private toldPose = '';
-  private heardShare = new Map<string, number>();
-
-  /** Runs once ICE and the microphone are settled, before anybody is called. */
-  private async startLink(me: string): Promise<void> {
-    if (this.maybeElsewhere) {
-      void this.mesh.setRole('hold');
-    }
-    const [vr] = await Promise.all([canDoVr(), this.mesh.skipOwnHistory()]);
-    if (!this.mesh.active()) {
-      return;
-    }
-    this.link.begin({
-      party: this.mesh.partyId, me, vr, ice: this.mesh.ice,
-      signal: (type, content) => this.mesh.signalOwn(type, content),
-    });
-    this.tellLink();
-    if (this.maybeElsewhere) {
-      await this.link.invite();
-    }
-  }
-
-  /** What this device can lend: its microphone, its window, and whether it is on. */
-  private tellLink(): void {
-    this.link.setTracks([this.mesh.ownMic(), this.myWindow?.getVideoTracks()[0], this.myWindow?.getAudioTracks()[0]]);
-    this.link.setState({ inVr: this.vrActive(), mic: !!this.mesh.ownMic(), camera: this.cameraOn() });
-  }
-  private readonly tellLinkEffect = effect(() => {
-    this.vrActive();
-    this.cameraOn();
-    const linked = this.link.role() !== 'alone';
-    untracked(() => {
-      this.tellLink();
-      if (linked && this.myWindow) {
-        this.link.send({ t: 'window', on: true });
-      }
-    });
-  });
-
-  /** To this room's game, and when I am linked to the game on my other device. */
-  private sendBoth(envelope: HostEnvelope): void {
-    this.send(envelope);
-    if (this.link.role() === 'main') {
-      this.link.send({ t: 'game', call: envelope.t, args: envelope['args'] });
-    }
-  }
-
-  private fromMyOtherDevice(msg: Record<string, unknown>): void {
-    const me = this.myUserId();
-    const args = Array.isArray(msg['args']) ? msg['args'] : [];
-    if (msg['t'] === 'game' && this.link.role() === 'helper') {
-      const call = LENT_CALLS.find((t) => t === msg['call']);
-      if (call && HOST_TO_GAME_TYPES.includes(call)) {
-        if (call === 'pose' && args[0] === me) {
-          this.movedByOther = Date.now();
-        }
-        this.send({ v: 1, t: call, args, userId: args[0] });
-      }
-    } else if (msg['t'] === 'pose') {
-      // I walked on the other one.
-      const [x, z, yaw, seat] = args.map(Number);
-      if ([x, z, yaw, seat].every(Number.isFinite) && !this.vrActive()) {
-        this.movedByOther = Date.now();
-        this.send(hostMsg.pose(me, x, z, yaw, seat));
-      }
-    } else if (msg['t'] === 'window') {
-      if (msg['on'] === true) {
-        this.showLentWindow();
-      } else if (this.shared()?.label === OTHER_DEVICE_WINDOW) {
-        this.showWindow(null);
-      }
-    } else if (msg['t'] === 'camera' && typeof msg['b64'] === 'string') {
-      this.send(hostMsg.cameraBody(msg['b64']));
-    } else if (msg['t'] === 'face' && typeof msg['b64'] === 'string') {
-      const values = Uint8Array.from(atob(msg['b64']), (c) => c.charCodeAt(0));
-      if (values.length === BLENDSHAPE_COUNT) {
-        const shown = this.vrActive() ? values.map((v, i) => (BELOW_HEADSET[i] ? v : 0)) : values;
-        this.lentFace = { values: shown, ts: Date.now() };
-        this.send(hostMsg.blendshapes(me, blendshapesToBase64(shown)));
-      }
-    }
-  }
-
-  /** My face from whichever camera sees it. */
-  private myFace(): { values: Uint8Array; ts: number } | null {
-    return this.faceTrack.latestQuantized() ?? this.lentFace;
-  }
-
-  private cameraSees(joints: Float32Array): void {
-    const b64 = bytesToBase64(new Uint8Array(joints.buffer, joints.byteOffset, joints.byteLength));
-    if (this.link.role() === 'helper') {
-      this.link.send({ t: 'camera', b64 }); // moves me there, and from there here
-    } else {
-      this.send(hostMsg.cameraBody(b64));
-    }
-  }
-
-  /** I moved in this room's game: tell the other device, unless it moved me. */
-  private tellPose(pose: { x: number; z: number; yaw: number; seat: number }): void {
-    const args = [pose.x, pose.z, pose.yaw, pose.seat];
-    const said = args.map((v) => v.toFixed(2)).join();
-    if (this.link.role() === 'alone' || (said === this.toldPose && !this.vrActive())) {
-      return;
-    }
-    this.toldPose = said;
-    if (!this.vrActive() && Date.now() - this.movedByOther < POSE_YIELD_MS) {
-      return;
-    }
-    this.link.send(this.link.role() === 'main'
-      ? { t: 'game', call: 'pose', args: [this.myUserId(), ...args] }
-      : { t: 'pose', args });
-  }
-
-  private lentTracks(tracks: LaneTracks): void {
-    this.mesh.lendMic(tracks[VOICE] ?? null);
-    const picture = tracks[PICTURE];
-    const sound = tracks[PICTURE_SOUND];
-    this.lentWindow = picture ? new MediaStream([picture, ...(sound ? [sound] : [])]) : null;
-    if (!this.lentWindow && this.shared()?.label === OTHER_DEVICE_WINDOW) {
-      this.showWindow(null);
-    }
-  }
-
-  private showLentWindow(): void {
-    if (this.lentWindow) {
-      this.showWindow({ surfaceId: SHARE_SURFACE, stream: this.lentWindow, label: OTHER_DEVICE_WINDOW, mine: false });
-    }
-  }
-
-  // ─────────────────────── A window on the TV ───────────────────────
-
-  /** Show a window of this computer on the room's TV, or stop. */
-  async toggleShare(): Promise<void> {
-    this.shareNote.set('');
-    if (this.sharing()) {
-      this.stopShare();
-      return;
-    }
-    if (this.shareHelp()) {
-      return;
-    }
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
-    } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'NotAllowedError')) {
-        this.shareNote.set('The window could not be shared.');
-      }
-      return;
-    }
-    stream.getVideoTracks()[0]?.addEventListener('ended', () => this.stopShare());
-    this.myWindow = stream;
-    this.showWindow({ surfaceId: SHARE_SURFACE, stream, label: 'Your window', mine: true });
-    this.tellLink();
-    this.link.send({ t: 'window', on: true });
-  }
-
-  stopShare(): void {
-    this.myWindow?.getTracks().forEach((t) => t.stop());
-    this.myWindow = null;
-    if (this.sharing()) {
-      this.showWindow(null);
-    }
-    this.link.send({ t: 'window', on: false });
-    this.tellLink();
-  }
-
-  /** What is on the TV as a window; my own and my other device's go to the others
-   *  too when I may place things here. */
-  private showWindow(next: SharedWindow | null): void {
-    const mine = next && (next.mine || next.label === OTHER_DEVICE_WINDOW);
-    this.shared.set(next);
-    this.mesh.setShare(mine && this.mayPlace() ? { surfaceId: next.surfaceId, stream: next.stream } : null);
-  }
-
-  private peerScreen(userId: string, surfaceId: string | null, stream: MediaStream | null): void {
-    const now = this.shared();
-    if (surfaceId && stream && this.placers.has(userId)) {
-      this.heardShare.set(userId, Date.now());
-      if (!now) {
-        this.showWindow({ surfaceId, stream, label: `The window of ${mxidLocalpart(userId)}`, mine: false });
-        this.sharer = userId;
-      }
-    } else if (now && this.sharer === userId) {
-      this.sharer = '';
-      this.showWindow(null);
-    }
-  }
-  private sharer = '';
-  /** Members whose windows this room shows. */
-  private placers = new Set<string>();
-
-  /** A screen in the room begins to show moving pictures, or goes back. */
-  onLive(ev: { surfaceId: string; on: boolean }): void {
-    if (ev.on) {
-      this.send(hostMsg.live(ev.surfaceId));
-      return;
-    }
-    // Whatever was there before is put up again by the next look at the room.
-    if (this.pushedPlacements.has(ev.surfaceId)) {
-      this.pushedPlacements.set(ev.surfaceId, '');
-    } else {
-      this.send(hostMsg.clearMedia(ev.surfaceId));
-    }
-  }
-
-  onPicture(ev: { surfaceId: string; bitmap: ImageBitmap }): void {
-    const target = this.frame?.nativeElement?.contentWindow;
-    if (!this.ready() || !target) {
-      ev.bitmap.close();
-      return;
-    }
-    const frame: LiveFrame = { v: 1, t: 'frame', surfaceId: ev.surfaceId, bitmap: ev.bitmap };
-    target.postMessage(frame, this.gamesOrigin, [ev.bitmap]);
-  }
-
-  onWatching(ev: { surfaceId: string; closeUp: boolean }): void {
-    this.screenCorners.set([]);
-    this.send(hostMsg.watch(ev.surfaceId, ev.closeUp));
-  }
-
-  // ─────────────────────── Buttons in the bar ───────────────────────
-
-  standUp(): void {
-    this.send(hostMsg.stand());
-  }
-
-  async toggleMic(): Promise<void> {
-    this.micBusy.set(true);
-    try {
-      await this.mesh.setMic(!this.mesh.micLive());
-    } finally {
-      this.micBusy.set(false);
-    }
-  }
-
-  toggleCamera(): void {
-    if (this.cameraOn()) {
-      this.faceTrack.stop();
-    } else {
       void this.faceTrack.start();
     }
   }
@@ -693,34 +357,25 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
     }
-    const linked = this.link.role() !== 'alone';
     this.stopAv();
     // RETRACT my avatar: without it I stay a 3D participant of this room
     // forever (Matrix keeps the state event), rendering in every scene and
     // holding one of the room's admission seats. Fire-and-forget — ngOnDestroy
     // cannot await, and a failed retract is covered by the receive-side
     // membership bind once I actually leave the channel.
-    // Unless I am still here on my other device.
     const me = this.myUserId();
-    if (me && !linked) {
+    if (me) {
       void this.avatars.retractMyAvatar(this.roomId, me);
     }
     this.localFaceEffect.destroy();
-    this.tellLinkEffect.destroy();
   }
 
   /** Tear down every LIVE capture + peer connection (mic, camera, RTCPeer-
    *  Connections, the mesh's timers). Used by both teardown paths: leaving the
    *  view, and the room's 3D setting being switched off under us. */
   private stopAv(): void {
-    const linked = this.link.role() !== 'alone';
-    this.stopShare();
-    this.shared.set(null);
-    this.link.end();
-    void this.mesh.leave(linked ? 'replaced' : 'user_hangup');
+    void this.mesh.leave();
     this.faceTrack.stop();
-    this.faceTrack.onBody = null;
-    this.lentFace = null;
   }
 
   /**
@@ -804,16 +459,6 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
     // capped deterministically — see MAX_ROSTER_ENTRIES.
     const avatarStates = await this.avatars.getAvatarStates(this.roomId, events);
     const me = this.myUserId();
-    this.mayPlace.set(mayPlaceMedia(events, me, config));
-    this.placers = new Set(Object.keys(avatarStates).filter((id) => mayPlaceMedia(events, id, config)));
-    if (this.sharer && Date.now() - (this.heardShare.get(this.sharer) ?? 0) > SHARE_SILENCE_MS) {
-      this.peerScreen(this.sharer, null, null);
-    }
-    if (me && !avatarStates[me] && Date.now() - this.lastPublish > REPUBLISH_MS) {
-      // My other device left and took our character with it.
-      this.lastPublish = Date.now();
-      void this.avatars.publishMyAvatar(this.roomId, me, this.avatar);
-    }
     const keep = new Set(Object.keys(avatarStates).sort().slice(0, MAX_ROSTER_ENTRIES));
     if (me && avatarStates[me]) {
       keep.add(me); // never drop MY OWN row — I must see my own character
@@ -1117,33 +762,21 @@ export class Chat3dHostComponent implements OnInit, OnDestroy {
         break; // the handshake itself carries no payload
       case 'localPose':
         this.lastLocalPose.set({ x: msg.x, z: msg.z, yaw: msg.yaw, seat: msg.seat });
-        this.tellPose(msg);
         break;
       case 'localBody':
         this.lastLocalBody = { bytes: msg.bytes, ts: (this.lastLocalBody?.ts ?? 0) + 1 };
-        if (this.link.role() === 'main') {
-          this.link.send({ t: 'game', call: 'body', args: [this.myUserId(), bytesToBase64(msg.bytes)] });
-        }
         break;
       case 'mediaActivate': {
         const p = this.currentPlacements.get(msg.surfaceId);
         this.activatedLabel.set(p ? (p.label || p.eventId) : '');
         this.activatedPlacement.set(p ?? null);
-        const window = this.shared();
-        if (p && (p.kind === 'youtube' || p.kind === 'video')) {
-          this.video?.activate(p);
-        } else if (window?.surfaceId === msg.surfaceId) {
-          this.video?.look(true);
-        } else if (p) {
+        if (p && p.kind !== 'youtube') { // a video plays in its own player
           this.mediaPanelOpen.set(true); // "what IS that?" → show the panel
         }
         break;
       }
       case 'vrState':
         this.vrActive.set(msg.active);
-        break;
-      case 'surfaceView':
-        this.screenCorners.set(msg.corners);
         break;
     }
   }

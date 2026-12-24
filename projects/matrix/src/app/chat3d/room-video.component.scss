@@ -1,88 +1,47 @@
-// Two parts of the host's grid: what lies over the room's picture (only a player
-// in it takes the mouse), and the controls under it, where they cover nothing.
-:host { display: contents; }
-
-.over {
-  grid-area: 1 / 1;
-  position: relative;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.tv {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 960px;
-  height: 540px;
-  border: 0;
-  background: #000;
-  transform-origin: 0 0;
-
-  // From afar a click on the screen goes to the room, which moves up to it.
-  &.near, &.mini { pointer-events: auto; }
-
-  // The screen is out of sight: a small one in the corner.
-  &.mini {
-    left: auto;
-    right: 0.6rem;
-    top: 0.6rem;
-    width: min(20rem, 45%);
-    height: auto;
-    aspect-ratio: 16 / 9;
-    border-radius: 0.3rem;
-  }
-}
-
-.unseen {
-  position: absolute;
-  width: 2px;
-  height: 2px;
-  opacity: 0;
-
-  &:fullscreen { opacity: 1; }
-}
-
-.bar {
-  grid-area: 2 / 1;
-  max-height: 14rem;
-  overflow-y: auto;
+.room-video {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.55rem 0.75rem;
+  gap: 0.5rem;
+  width: 18rem;
+  padding: 0.75rem;
+  overflow-y: auto;
   background: #0e141b;
-  border: 1px solid #2a3a48;
+  border: 1px solid #1d2732;
   border-radius: 0.4rem;
-}
 
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
+  &.open { width: min(40rem, 42vw); }
 
-.label { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
-small { opacity: 0.8; }
-.help { flex-basis: 100%; }
-.note { margin: 0; color: #f0b26b; }
-.time { font-variant-numeric: tabular-nums; }
-.seek { flex: 1 1 10rem; min-width: 6rem; }
-.volume { flex: 0 1 6rem; min-width: 4rem; }
-
-button {
-  min-height: 2rem;
-  background: #16323a;
-  color: #cfeef5;
-  border: 1px solid #2a5560;
-  border-radius: 0.3rem;
-  padding: 0.3rem 0.7rem;
-  cursor: pointer;
-
-  &.stop {
-    background: #3a1620;
-    border-color: #7a2b38;
-    color: #ffdfe4;
+  iframe {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+    border-radius: 0.3rem;
+    background: #000;
   }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .label { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+
+  small, .help { opacity: 0.75; }
+  .help { font-size: 0.8rem; margin: 0; }
+  .note { margin: 0; color: #f0b26b; }
+
+  button {
+    background: #16323a;
+    color: #cfeef5;
+    border: 1px solid #2a5560;
+    border-radius: 0.3rem;
+    padding: 0.3rem 0.7rem;
+    cursor: pointer;
+  }
+}
+
+@media (max-width: 800px) {
+  .room-video, .room-video.open { width: auto; }
 }

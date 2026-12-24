@@ -30,11 +30,10 @@ export function youtubeId(text: unknown): string | null {
   return null;
 }
 
-/** The player for one video, `seconds` into it. `id` comes from {@link youtubeId}.
- *  `page` is this page's origin: the player takes its orders from there. */
-export function youtubeEmbedUrl(id: string, seconds: number, page: string): string {
+/** The player for one video, `seconds` into it. `id` comes from {@link youtubeId}. */
+export function youtubeEmbedUrl(id: string, seconds: number): string {
   const start = Math.max(0, Math.floor(seconds));
-  return `${YOUTUBE_EMBED_ORIGIN}/embed/${id}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(page)}${start ? `&start=${start}` : ''}`;
+  return `${YOUTUBE_EMBED_ORIGIN}/embed/${id}?autoplay=1&playsinline=1&rel=0${start ? `&start=${start}` : ''}`;
 }
 
 /** A video's title and still, fetched by whoever adds it to a room. */

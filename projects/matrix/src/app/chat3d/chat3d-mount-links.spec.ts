@@ -134,8 +134,6 @@ class MeshStub {
   onPeerSpeaking: unknown = null;
   join = jasmine.createSpy('join').and.resolveTo(undefined);
   leave = jasmine.createSpy('leave').and.resolveTo(undefined);
-  setShare = jasmine.createSpy('setShare');
-  ownMic = () => null;
   setParticipants = jasmine.createSpy('setParticipants');
   setMaxParticipants = jasmine.createSpy('setMaxParticipants');
 }

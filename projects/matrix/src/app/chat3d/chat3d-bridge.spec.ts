@@ -223,26 +223,12 @@ describe('hostMsg (outbound §5 envelope builders)', () => {
         stage: ['userId', 'value'],
         setLocal: ['userId'],
         enterVR: [],
-        stand: [],
-        cameraBody: ['b64'],
-        watch: ['surfaceId', 'closeUp'],
-        live: ['surfaceId'],
       });
       // …and every declared host→game type has a builder.
       const built = hostMsg as unknown as Record<string, unknown>;
       for (const type of Object.keys(HOST_CALL_SIGNATURES)) {
         expect(typeof built[type]).withContext(`${type} builder`).toBe('function');
       }
-    });
-
-    it('hears where the watched screen is, and only sensible corners', () => {
-      const corners = [0, 0, 1, 0, 1, 1, 0, 1];
-      const say = (over: object) => parseGameMessage({ v: 1, t: 'surfaceView', surfaceId: 'screen-1', corners, ...over });
-      expect(say({})).toEqual({ t: 'surfaceView', surfaceId: 'screen-1', corners });
-      expect(say({ corners: [] })).toEqual({ t: 'surfaceView', surfaceId: 'screen-1', corners: [] });
-      expect(say({ corners: [1e9, NaN, 1, 0, 1, 1, 0, 1] })).toEqual({ t: 'surfaceView', surfaceId: 'screen-1', corners: [5, 0, 1, 0, 1, 1, 0, 1] });
-      expect(say({ corners: [1, 2] })).toBeNull();
-      expect(say({ surfaceId: 'elsewhere' })).toBeNull();
     });
 
     it('roster → a JSON STRING (the game JSON-parses it and expects an Array)', () => {

@@ -75,16 +75,13 @@ export function chat3dFrameUrl(gamesBase: string, hostOrigin: string): string {
 export const HOST_TO_GAME_TYPES = [
   'roster', 'avatar', 'pose', 'body', 'openness', 'blendshapes', 'speaking',
   'expression', 'sticker', 'placeMedia', 'clearMedia', 'stage', 'setLocal', 'enterVR',
-  'stand', 'cameraBody', 'watch', 'live',
 ] as const;
 export type HostToGameType = (typeof HOST_TO_GAME_TYPES)[number];
 
 /** Message types the GAME sends OUT to the host (the §5 callback surface,
  *  plus the `ready` bridge handshake the games shim emits once its JS side is
  *  listening — outbound messages queue until it arrives). */
-export const GAME_TO_HOST_TYPES = [
-  'ready', 'localPose', 'localBody', 'mediaActivate', 'vrState', 'surfaceView',
-] as const;
+export const GAME_TO_HOST_TYPES = ['ready', 'localPose', 'localBody', 'mediaActivate', 'vrState'] as const;
 export type GameToHostType = (typeof GAME_TO_HOST_TYPES)[number];
 
 /** A versioned envelope heading INTO the game. */
@@ -128,8 +125,7 @@ export type GameMessage =
   | { t: 'localPose'; x: number; z: number; yaw: number; seat: number }
   | { t: 'localBody'; bytes: Uint8Array }
   | { t: 'mediaActivate'; surfaceId: string }
-  | { t: 'vrState'; active: boolean }
-  | { t: 'surfaceView'; surfaceId: string; corners: number[] };
+  | { t: 'vrState'; active: boolean };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const finiteOr = (v: unknown, fallback: number): number =>
@@ -189,17 +185,6 @@ export function parseGameMessage(data: unknown): GameMessage | null {
       }
       return { t: 'mediaActivate', surfaceId };
     }
-    case 'surfaceView': {
-      // Where the watched surface is in the frame, as shares of its size: top
-      // left, top right, bottom right, bottom left. Empty: out of sight.
-      const surfaceId = obj['surfaceId'];
-      const corners = obj['corners'];
-      if (typeof surfaceId !== 'string' || !SURFACE_ID_PATTERN.test(surfaceId) || !Array.isArray(corners)
-        || (corners.length !== 0 && corners.length !== 8)) {
-        return null;
-      }
-      return { t: 'surfaceView', surfaceId, corners: corners.map((v) => clamp(finiteOr(v, 0), -4, 5)) };
-    }
     case 'vrState':
       return { t: 'vrState', active: obj['active'] === true };
     default:
@@ -239,10 +224,6 @@ export const HOST_CALL_SIGNATURES: Readonly<Record<HostToGameType, readonly stri
   stage: ['userId', 'value'],
   setLocal: ['userId'],
   enterVR: [],
-  stand: [],
-  cameraBody: ['b64'],
-  watch: ['surfaceId', 'closeUp'],
-  live: ['surfaceId'],
 } as const;
 
 /** One roster row the game renders a participant from. */
@@ -331,25 +312,7 @@ export const hostMsg = {
     envelope('setLocal', [userId]),
   enterVR: (): HostEnvelope =>
     envelope('enterVR', []),
-  /** Get up from the seat. */
-  stand: (): HostEnvelope =>
-    envelope('stand', []),
-  /** What a camera sees of my own body ({@link CameraBody}), as base64. */
-  cameraBody: (b64: string): HostEnvelope =>
-    envelope('cameraBody', [b64]),
-  /** Say where this surface is in the picture from now on, and move the view up
-   *  to it if asked. '' = watch nothing. */
-  watch: (surfaceId: string, closeUp: boolean): HostEnvelope =>
-    envelope('watch', [surfaceId, closeUp]),
-  /** Show what {@link liveFrame} brings on this surface, until something else
-   *  is placed on it or it is cleared. */
-  live: (surfaceId: string): HostEnvelope =>
-    envelope('live', [surfaceId]),
 } as const;
-
-/** One moving picture's frame. Not a call: it goes past the game's queue, and its
- *  bitmap is handed over, not copied. */
-export interface LiveFrame { v: 1; t: 'frame'; surfaceId: string; bitmap: ImageBitmap }
 
 /**
  * The game's OWN inbound argument mapping, reimplemented verbatim from
