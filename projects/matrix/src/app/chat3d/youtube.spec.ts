@@ -27,7 +27,8 @@ describe('YouTube links', () => {
   }
 
   it('plays from where the others are', () => {
-    expect(youtubeEmbedUrl(ID, 61.7)).toBe(`https://www.youtube-nocookie.com/embed/${ID}?autoplay=1&playsinline=1&rel=0&start=61`);
-    expect(youtubeEmbedUrl(ID, -5)).not.toContain('start');
+    expect(youtubeEmbedUrl(ID, 61.7, 'https://a.test')).toBe(`https://www.youtube-nocookie.com/embed/${ID}`
+      + '?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fa.test&start=61');
+    expect(youtubeEmbedUrl(ID, -5, 'https://a.test')).not.toContain('start');
   });
 });

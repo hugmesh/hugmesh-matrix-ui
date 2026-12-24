@@ -6,10 +6,13 @@ import { MatrixRtcService, RtcGroupSession } from '../rtc/matrix-rtc.service';
 import { chooseGroupCallRoute } from '../rtc/matrix-rtc';
 import {
   AV_CHANNEL_LABEL, BLENDSHAPES_BROADCAST_MS, BODY_BROADCAST_MS, JAW_OPEN_INDEX, POSE_BROADCAST_MS,
-  decodeAvFrame, dequantizeBlendshape, encodeBlendshapesFrame, encodeBodyFrame, encodePoseFrame,
-  encodeSpeakingFrame,
+  SCREEN_BROADCAST_MS, decodeAvFrame, dequantizeBlendshape, encodeBlendshapesFrame, encodeBodyFrame, encodePoseFrame,
+  encodeScreenFrame, encodeSpeakingFrame,
 } from './av-channel';
 import { INVITE_LIFETIME_MS, MESH_CALL_ID_PREFIX, inviteIsFresh } from '../rtc/call-invite';
+import {
+  LanePc, LaneSender, LaneTracks, PICTURE, VOICE, answerLanes, batchCandidates, fillLanes, onePath, openLanes,
+} from './media-lanes';
 
 /**
  * SMALL FULL-MESH voice + data for the 3D room (XR-chat DESIGN §6 Stage 2),
@@ -116,19 +119,18 @@ const CALL_VERSION = 1;
 export type MeshPeerConnState = 'connecting' | 'connected' | 'failed' | 'ended';
 
 /** The narrowed RTCPeerConnection surface the mesh drives (fakeable). */
-export interface MeshPcLike {
+export interface MeshPcLike extends LanePc {
   createOffer(): Promise<RTCSessionDescriptionInit>;
   createAnswer(): Promise<RTCSessionDescriptionInit>;
   setLocalDescription(desc: RTCSessionDescriptionInit): Promise<void>;
   setRemoteDescription(desc: RTCSessionDescriptionInit): Promise<void>;
   addIceCandidate(candidate: RTCIceCandidateInit): Promise<void>;
-  addTrack(track: MediaStreamTrack, stream: MediaStream): unknown;
   createDataChannel(label: string, opts?: RTCDataChannelInit): MeshChannelLike;
   close(): void;
   remoteDescription: unknown;
   connectionState: RTCPeerConnectionState | string;
   onicecandidate: ((ev: { candidate: RTCIceCandidate | null }) => void) | null;
-  ontrack: ((ev: { streams: readonly MediaStream[] }) => void) | null;
+  ontrack: ((ev: { streams: readonly MediaStream[]; track?: MediaStreamTrack; transceiver?: unknown }) => void) | null;
   onconnectionstatechange: (() => void) | null;
   ondatachannel: ((ev: { channel: MeshChannelLike }) => void) | null;
 }
@@ -160,6 +162,10 @@ interface MeshPeer {
   channel: MeshChannelLike | null;
   state: MeshPeerConnState;
   queuedCandidates: RTCIceCandidateInit[];
+  /** What I send them, by lane (media-lanes.ts). */
+  lanes: LaneSender[];
+  /** Their shared window and its sound. */
+  screen: MediaStream | null;
   audioEl: AudioSinkLike | null;
   drive: MouthDrive | undefined;
   detector: SpeakingDetector;
@@ -179,6 +185,13 @@ export interface MeshPeerState {
   userId: string;
   state: MeshPeerConnState;
 }
+
+/**
+ * What this page is to the others in the room. One person can have it open twice
+ * (own-device-link.ts): then only one page is `active`, the `helper` talks to
+ * nobody, and `hold` is the moment in which that is still being settled.
+ */
+export type MeshRole = 'active' | 'hold' | 'helper';
 
 /** A local pose sample (the game's localPose callback shape). */
 export interface MeshPose { x: number; z: number; yaw: number; seat: number }
@@ -248,6 +261,18 @@ export class MeshCallService {
   /** A participant's mouth openness changed (includes ME — local mic). */
   onPeerOpenness: ((userId: string, openness: number) => void) | null = null;
 
+  /** Somebody's shared window: where it is (null = it is over) and the picture
+   *  with its sound. The host decides whether they may show it. */
+  onPeerScreen: ((userId: string, surfaceId: string | null, stream: MediaStream | null) => void) | null = null;
+  /** One of my own signals, sent by another page of mine. */
+  onOwnSignal: ((type: string, content: Record<string, unknown>, serverTs?: number) => void) | null = null;
+  /** The room's signals were read and handled once more. */
+  onSignalsRead: (() => void) | null = null;
+  /** The setup is done and pairs may form; {@link setRole} can still hold them. */
+  onSetUp: (() => void) | null = null;
+  /** My voice changed: another microphone, or none. */
+  onMicChange: (() => void) | null = null;
+
   // ── Honest state surface ──
 
   /** True once the homeserver returned a TURN/STUN relay (else LAN-only note). */
@@ -289,6 +314,14 @@ export class MeshCallService {
   private participants: string[] = [];
   private peers = new Map<string, MeshPeer>();
   private localStream: MediaStream | null = null;
+  /** My other device's microphone; used while this one has none. */
+  private lentMic: MediaStream | null = null;
+  private share: { surfaceId: string; stream: MediaStream } | null = null;
+  private screenTimer: ReturnType<typeof setInterval> | null = null;
+  private publishedMic: MediaStreamTrack | null = null;
+  private role: MeshRole = 'active';
+  /** My own older signals are marked as read, so new ones are really new. */
+  private ownSignalsRead = false;
   private localDrive: MouthDrive | undefined;
   private readonly localDetector = new SpeakingDetector();
   private localSentSpeaking: boolean | null = null;
@@ -403,7 +436,7 @@ export class MeshCallService {
         this.localStream = stream;
         this.micLive.set(true);
         this.micNote.set('');
-        this.localDrive = this.driveFactory(stream);
+        this.micChanged();
       } else {
         this.micLive.set(false);
         this.micNote.set('Microphone unavailable or refused — you are in the room listen-only.');
@@ -414,6 +447,8 @@ export class MeshCallService {
     this.blendTimer = setInterval(() => this.tickBlendshapes(), BLENDSHAPES_BROADCAST_MS);
     this.bodyTimer = setInterval(() => this.tickBody(), BODY_BROADCAST_MS);
     this.samplerTimer = setInterval(() => this.tickOpenness(), OPENNESS_SAMPLE_MS);
+    this.screenTimer = setInterval(() => this.tickScreen(), SCREEN_BROADCAST_MS);
+    this.onSetUp?.();
     // Apply whatever roster arrived while we were acquiring ICE + the mic.
     this.applyRoster();
   }
@@ -452,28 +487,175 @@ export class MeshCallService {
     this.applyRoster();
   }
 
-  /** Toggle the live mic without renegotiating (track.enabled). */
-  setMicEnabled(enabled: boolean): void {
-    for (const track of this.localStream?.getAudioTracks() ?? []) {
-      track.enabled = enabled;
+  /** This page's id in the call signals, and the relays it may use. */
+  get partyId(): string {
+    return this.myPartyId;
+  }
+
+  get ice(): RTCIceServer[] {
+    return this.iceServers;
+  }
+
+  /** Send a call signal of this page's. */
+  signalOwn(type: string, content: Record<string, unknown>): Promise<unknown> {
+    return this.sendSignal(type, { ...content, party_id: this.myPartyId, version: CALL_VERSION });
+  }
+
+  /** Mark what my other pages have signalled so far as read: only what comes from
+   *  now on is from a page that is still open. */
+  async skipOwnHistory(): Promise<void> {
+    for (const e of await this.matrix.roomEvents(this.roomId).catch(() => [])) {
+      if (e.sender === this.myUserId) {
+        this.seen.add(e.event_id);
+      }
     }
+    this.ownSignalsRead = true;
+  }
+
+  /** Hand the others over to another page of mine, or take them back. */
+  async setRole(role: MeshRole): Promise<void> {
+    if (this.role === role) {
+      return;
+    }
+    this.role = role;
+    if (role === 'active') {
+      this.localSentOpenness = -1;
+      this.localSentSpeaking = null;
+      this.applyRoster();
+      return;
+    }
+    const sfu = this.sfu;
+    this.sfu = null;
+    if (sfu) {
+      this.detachSfu(sfu);
+      this.transport.set('p2p');
+      this.routeNote.set('');
+      this.callMemberNote.set('');
+      this.signalTimer ??= setInterval(() => void this.pumpOnce(), MESH_SIGNAL_POLL_MS);
+    }
+    await Promise.allSettled([sfu?.leave(), ...this.hangUpAll('replaced')]);
+  }
+
+  /** The microphone of this device, on or off while in the room. Off lets go of
+   *  it, so the browser stops showing that it listens. */
+  async setMic(on: boolean): Promise<void> {
+    if (on === !!this.localStream || !this.active()) {
+      return;
+    }
+    if (on) {
+      const token = this.joinToken;
+      const stream = await this.mediaFactory().catch(() => null);
+      if (!stream || !this.active() || this.joinToken !== token || this.localStream) {
+        stream?.getTracks().forEach((t) => t.stop());
+        if (!stream) {
+          this.micNote.set('Microphone unavailable or refused — you are in the room listen-only.');
+        }
+        return;
+      }
+      this.localStream = stream;
+      this.micNote.set('');
+    } else {
+      this.localStream?.getTracks().forEach((t) => t.stop());
+      this.localStream = null;
+    }
+    this.micLive.set(on);
+    this.micChanged();
+  }
+
+  /** The microphone of my other device; it speaks for me while this one has none. */
+  lendMic(track: MediaStreamTrack | null): void {
+    if ((this.lentMic?.getAudioTracks()[0] ?? null) !== track) {
+      this.lentMic = track ? new MediaStream([track]) : null;
+      this.micChanged();
+    }
+  }
+
+  /** This device's own microphone, for my other device. */
+  ownMic(): MediaStreamTrack | null {
+    return this.localStream?.getAudioTracks()[0] ?? null;
+  }
+
+  /** Show a window on a wall screen to everybody, or (null) stop. */
+  setShare(share: { surfaceId: string; stream: MediaStream } | null): void {
+    this.share = share;
+    this.fillAll();
+    this.broadcast(encodeScreenFrame(share?.surfaceId ?? null));
+  }
+
+  /** Public for specs, like the other ticks. */
+  tickScreen(): void {
+    if (this.share) {
+      this.broadcast(encodeScreenFrame(this.share.surfaceId));
+    }
+  }
+
+  private voice(): MediaStream | null {
+    return this.localStream ?? this.lentMic;
+  }
+
+  private micChanged(): void {
+    this.localDrive?.stop();
+    this.localDetector.reset();
+    const voice = this.voice();
+    this.localDrive = voice ? this.driveFactory(voice) : undefined;
+    this.fillAll();
+    this.publishSfuMic();
+    this.onMicChange?.();
+  }
+
+  private sending(): LaneTracks {
+    return [this.voice()?.getAudioTracks()[0], this.share?.stream.getVideoTracks()[0], this.share?.stream.getAudioTracks()[0]];
+  }
+
+  private fillAll(): void {
+    for (const peer of this.peers.values()) {
+      void fillLanes(peer.lanes, this.sending());
+    }
+  }
+
+  private publishSfuMic(): void {
+    const track = this.voice()?.getAudioTracks()[0];
+    if (this.sfu && track && track !== this.publishedMic) {
+      this.publishedMic = track;
+      void this.sfu.publishMic(track).catch(() => this.micNote.set(
+        'Your microphone could not be published to the group-call media server — you are in the room listen-only.'));
+    }
+  }
+
+  /** Close every pair and tell the others why. */
+  private hangUpAll(reason: 'user_hangup' | 'replaced'): Promise<unknown>[] {
+    const sent: Promise<unknown>[] = [];
+    for (const peer of this.peers.values()) {
+      if (peer.callId && (peer.state === 'connecting' || peer.state === 'connected')) {
+        sent.push(this.sendSignal('m.call.hangup', {
+          call_id: peer.callId, party_id: this.myPartyId, version: CALL_VERSION, reason,
+        }));
+      }
+      this.closePeer(peer);
+    }
+    this.peers.clear();
+    this.publishPeerStates();
+    return sent;
   }
 
   /**
    * Leave the mesh: real m.call.hangup to every live pair (DESIGN §6 — no
-   * ghost calls), close/stop/remove everything, stop the timers.
+   * ghost calls), close/stop/remove everything, stop the timers. `replaced`:
+   * another page of mine takes over, so the others may call back at once.
    */
-  async leave(): Promise<void> {
+  async leave(reason: 'user_hangup' | 'replaced' = 'user_hangup'): Promise<void> {
     if (!this.active()) {
       return;
     }
     this.active.set(false);
-    for (const timer of [this.signalTimer, this.poseTimer, this.bodyTimer, this.blendTimer, this.samplerTimer]) {
+    for (const timer of [
+      this.signalTimer, this.poseTimer, this.bodyTimer, this.blendTimer, this.samplerTimer, this.screenTimer,
+    ]) {
       if (timer !== null) {
         clearInterval(timer);
       }
     }
-    this.signalTimer = this.poseTimer = this.bodyTimer = this.blendTimer = this.samplerTimer = null;
+    this.signalTimer = this.poseTimer = this.bodyTimer = this.blendTimer = this.samplerTimer = this.screenTimer = null;
     const hangups: Promise<unknown>[] = [];
     // The SFU leg: disconnect AND clear my call-membership state event — the
     // kill switch reaches this through the same leave() as a normal exit.
@@ -489,16 +671,12 @@ export class MeshCallService {
     this.routeInFlight = false;
     this.routeSettled = false;
     this.sfuUnderCapTicks = 0;
-    for (const peer of this.peers.values()) {
-      if (peer.callId && (peer.state === 'connecting' || peer.state === 'connected')) {
-        hangups.push(this.sendSignal('m.call.hangup', {
-          call_id: peer.callId, party_id: this.myPartyId, version: CALL_VERSION, reason: 'user_hangup',
-        }));
-      }
-      this.closePeer(peer);
-    }
-    this.peers.clear();
-    this.publishPeerStates();
+    hangups.push(...this.hangUpAll(reason));
+    this.share = null;
+    this.lentMic = null;
+    this.publishedMic = null;
+    this.role = 'active';
+    this.ownSignalsRead = false;
     this.localDrive?.stop();
     this.localDrive = undefined;
     this.localDetector.reset();
@@ -534,7 +712,7 @@ export class MeshCallService {
     // `settingUp`: ICE and the mic are not there yet, so any pair opened now
     // would be negotiated with no relay and no audio track — permanently, as
     // nothing here renegotiates. join() re-runs this once setup completes.
-    if (!this.active() || this.settingUp) {
+    if (!this.active() || this.settingUp || this.role !== 'active') {
       return;
     }
     if (this.sfu) {
@@ -575,7 +753,13 @@ export class MeshCallService {
     }
     // New peers: the lexicographically lower mxid offers; the higher waits.
     for (const userId of wanted) {
-      if (this.peers.has(userId)) {
+      const known = this.peers.get(userId);
+      if (known?.state === 'failed') {
+        // A network that dropped, or a headset that was put away: call again.
+        this.closePeer(known);
+        this.peers.delete(userId);
+        this.hangupCooldown.set(userId, this.now());
+      } else if (known) {
         continue;
       }
       const cooldownAt = this.hangupCooldown.get(userId);
@@ -667,16 +851,9 @@ export class MeshCallService {
       clearInterval(this.signalTimer); // no more m.call.* answering on the SFU path
       this.signalTimer = null;
     }
-    for (const peer of this.peers.values()) {
-      if (peer.callId && (peer.state === 'connecting' || peer.state === 'connected')) {
-        void this.sendSignal('m.call.hangup', {
-          call_id: peer.callId, party_id: this.myPartyId, version: CALL_VERSION, reason: 'user_hangup',
-        });
-      }
-      this.closePeer(peer);
-    }
-    this.peers.clear();
+    void this.hangUpAll('user_hangup');
     this.sfu = session;
+    this.publishedMic = null;
     this.sfuUnderCapTicks = 0;
     this.transport.set('sfu');
     // Every handler checks it still belongs to the CURRENT session: a late
@@ -713,11 +890,7 @@ export class MeshCallService {
           'The connection to the group-call media server dropped — leave and re-enter the 3D room to restore voice.');
       }
     };
-    const micTrack = this.localStream?.getAudioTracks()[0];
-    if (micTrack) {
-      void session.publishMic(micTrack).catch(() => this.micNote.set(
-        'Your microphone could not be published to the group-call media server — you are in the room listen-only.'));
-    }
+    this.publishSfuMic();
     this.routeNote.set(
       `This room has ${size} participants, more than the peer-to-peer voice cap of ${cap}, so voice and `
       + 'live motion now run through the group-call media server (MatrixRTC / LiveKit).');
@@ -839,7 +1012,7 @@ export class MeshCallService {
     // The initiator opens the data channel BEFORE the offer so it rides the
     // initial SDP. Unordered + no retransmits: stale motion is dropped.
     this.wireChannel(peer, pc.createDataChannel(AV_CHANNEL_LABEL, { ordered: false, maxRetransmits: 0 }));
-    this.addLocalTracks(pc);
+    peer.lanes = openLanes(pc, this.sending());
     try {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
@@ -861,7 +1034,9 @@ export class MeshCallService {
     const existing = this.peers.get(userId);
     if (existing?.pc) {
       // A repeat invite for a pair we already answered/connected — stale echo.
-      if (existing.state === 'connected' || existing.callId === content['call_id']) {
+      // From another page of the same person it is news: they changed device.
+      const samePage = !existing.remotePartyId || existing.remotePartyId === content['party_id'];
+      if ((existing.state === 'connected' && samePage) || existing.callId === content['call_id']) {
         return;
       }
       this.closePeer(existing);
@@ -873,9 +1048,9 @@ export class MeshCallService {
     this.peers.set(userId, peer);
     const pc = this.newPc(peer);
     peer.pc = pc;
-    this.addLocalTracks(pc);
     try {
       await pc.setRemoteDescription(content['offer'] as RTCSessionDescriptionInit);
+      peer.lanes = await answerLanes(pc, this.sending());
       await this.flushCandidates(peer);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
@@ -914,11 +1089,29 @@ export class MeshCallService {
       this.seen = new Set([...this.seen].filter((id) => window.has(id)));
     }
     for (const e of events) {
-      if (this.seen.has(e.event_id) || e.sender === this.myUserId) {
+      if (this.seen.has(e.event_id)) {
         continue;
       }
+      if (e.sender === this.myUserId) {
+        if (this.ownSignalsRead) {
+          this.seen.add(e.event_id);
+          if (e.content?.party_id !== this.myPartyId) {
+            this.onOwnSignal?.(e.type, e.content ?? {}, e.origin_server_ts);
+          }
+        }
+        continue;
+      }
+      if (this.role === 'hold') {
+        continue; // for me or for my other device: soon known, and still fresh
+      }
       this.seen.add(e.event_id);
+      if (this.role === 'helper') {
+        continue; // my other device answers
+      }
       await this.handleSignal(e.type, e.sender, e.content ?? {}, e.origin_server_ts);
+    }
+    if (this.ownSignalsRead) {
+      this.onSignalsRead?.();
     }
   }
 
@@ -1002,8 +1195,11 @@ export class MeshCallService {
         }
         this.closePeer(peer);
         this.peers.delete(sender);
-        // Don't re-offer immediately — they chose to leave the pair.
-        this.hangupCooldown.set(sender, this.now());
+        // Don't re-offer immediately — they chose to leave the pair. Unless they
+        // only moved to their other device, which waits for the call.
+        if (content['reason'] !== 'replaced') {
+          this.hangupCooldown.set(sender, this.now());
+        }
         this.publishPeerStates();
         return;
       }
@@ -1027,7 +1223,7 @@ export class MeshCallService {
   private newPeer(userId: string, callId: string, state: MeshPeerConnState): MeshPeer {
     return {
       userId, callId, remotePartyId: '', pc: null, channel: null, state,
-      queuedCandidates: [], audioEl: null, drive: undefined,
+      queuedCandidates: [], lanes: [], screen: null, audioEl: null, drive: undefined,
       detector: new SpeakingDetector(),
       lastBlendshapesMs: Number.NEGATIVE_INFINITY, jawOpenness: 0,
       channelSpeaking: false, sentOpenness: -1, sentSpeaking: null,
@@ -1035,17 +1231,22 @@ export class MeshCallService {
   }
 
   private newPc(peer: MeshPeer): MeshPcLike {
-    const pc = this.pcFactory({ iceServers: this.iceServers });
-    pc.onicecandidate = (ev) => {
-      if (ev.candidate && peer.callId) {
+    const pc = this.pcFactory(onePath(this.iceServers));
+    pc.onicecandidate = batchCandidates((candidates) => {
+      if (peer.callId && peer.pc === pc) {
         void this.sendSignal('m.call.candidates', {
-          call_id: peer.callId, party_id: this.myPartyId, version: CALL_VERSION,
-          candidates: [ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate],
+          call_id: peer.callId, party_id: this.myPartyId, version: CALL_VERSION, candidates,
         });
       }
-    };
+    });
     pc.ontrack = (ev) => {
-      const stream = ev.streams[0];
+      const lane = ev.transceiver ? pc.getTransceivers().indexOf(ev.transceiver as never) : VOICE;
+      if (lane >= PICTURE && ev.track) {
+        peer.screen ??= new MediaStream();
+        peer.screen.addTrack(ev.track);
+        return;
+      }
+      const stream = ev.streams[0] ?? (ev.track ? new MediaStream([ev.track]) : undefined);
       if (stream) {
         this.attachRemoteStream(peer, stream);
       }
@@ -1065,15 +1266,6 @@ export class MeshCallService {
       }
     };
     return pc;
-  }
-
-  private addLocalTracks(pc: MeshPcLike): void {
-    if (!this.localStream) {
-      return;
-    }
-    for (const track of this.localStream.getTracks()) {
-      pc.addTrack(track, this.localStream);
-    }
   }
 
   /** Hidden audio sink + amplitude drive per REMOTE stream (see class doc). */
@@ -1115,6 +1307,9 @@ export class MeshCallService {
       case 'speaking':
         peer.channelSpeaking = frame.speaking;
         return;
+      case 'screen':
+        this.onPeerScreen?.(peer.userId, frame.surfaceId, peer.screen);
+        return;
     }
   }
 
@@ -1133,6 +1328,11 @@ export class MeshCallService {
     peer.audioEl?.remove();
     peer.audioEl = null;
     peer.queuedCandidates = [];
+    peer.lanes = [];
+    if (peer.screen) {
+      peer.screen = null;
+      this.onPeerScreen?.(peer.userId, null, null);
+    }
   }
 
   private publishPeerStates(): void {
@@ -1186,6 +1386,9 @@ export class MeshCallService {
    * stale ⇒ amplitude resumes (fallback, DESIGN §6).
    */
   tickOpenness(): void {
+    if (this.role === 'helper') {
+      return; // my other device says how everybody's mouth moves, mine too
+    }
     const now = this.now();
     // LOCAL: amplitude drive (or provider jaw when the local camera is fresh).
     const local = this.blendshapesProvider?.();

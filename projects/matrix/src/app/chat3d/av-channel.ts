@@ -33,6 +33,10 @@ export const FRAME_SPEAKING = 0x03;
  *  what is inside (its body_frame.gd); a client that does not know this tag
  *  drops it. */
 export const FRAME_BODY = 0x04;
+/** Which wall screen my shared window is on (1..4), 0 = I stopped. Said every
+ *  second while it lasts, since these frames may get lost. */
+export const FRAME_SCREEN = 0x05;
+export const SCREEN_BROADCAST_MS = 1_000;
 
 /** Broadcast cadences (DESIGN §6 Stage 2: pose @10Hz, blendshapes @15Hz). */
 export const POSE_BROADCAST_MS = 100;
@@ -81,7 +85,8 @@ export type AvFrame =
   | { t: 'pose'; x: number; z: number; yaw: number; seat: number }
   | { t: 'blendshapes'; values: Uint8Array }
   | { t: 'speaking'; speaking: boolean }
-  | { t: 'body'; bytes: Uint8Array };
+  | { t: 'body'; bytes: Uint8Array }
+  | { t: 'screen'; surfaceId: string | null };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const finiteOr = (v: number, fallback: number): number => (Number.isFinite(v) ? v : fallback);
@@ -109,6 +114,11 @@ export function encodeBlendshapesFrame(values: Uint8Array): ArrayBuffer {
 /** Encode a speaking-flag frame (sent on CHANGE, not on a cadence). */
 export function encodeSpeakingFrame(speaking: boolean): ArrayBuffer {
   return new Uint8Array([FRAME_SPEAKING, speaking ? 1 : 0]).buffer;
+}
+
+/** Encode which screen my shared window is on. */
+export function encodeScreenFrame(surfaceId: string | null): ArrayBuffer {
+  return new Uint8Array([FRAME_SCREEN, Number(surfaceId?.replace('screen-', '') ?? 0)]).buffer;
 }
 
 /** Encode a body frame from the game's own {@link BODY_FRAME_BYTES} bytes. */
@@ -168,6 +178,11 @@ export function decodeAvFrame(data: unknown): AvFrame | null {
       }
       return { t: 'body', bytes: bytes.slice(1) };
     }
+    case FRAME_SCREEN:
+      if (bytes.length !== 2 || bytes[1] > 4) {
+        return null;
+      }
+      return { t: 'screen', surfaceId: bytes[1] ? `screen-${bytes[1]}` : null };
     default:
       return null;
   }

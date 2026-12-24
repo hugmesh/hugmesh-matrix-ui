@@ -13,7 +13,9 @@ import { GAMES_BASE_URL, HostEnvelope, MAX_MEDIA_BYTES, decodeAsGame } from './c
 import { randomChar3dConfig } from './char3d-config';
 import { MeshCallService } from './mesh-call.service';
 import { FaceTrackService } from './face-track.service';
-import { BLENDSHAPE_COUNT, JAW_OPEN_INDEX } from './av-channel';
+import { DeviceRole, OtherDevice, OwnDeviceLink } from './own-device-link';
+import { CAMERA_BODY_FLOATS } from './camera-body';
+import { BLENDSHAPE_COUNT, BLENDSHAPE_NAMES, JAW_OPEN_INDEX } from './av-channel';
 
 const GAMES = 'http://games.test';
 
@@ -53,12 +55,49 @@ class MeshStub {
   onPeerOpenness: ((userId: string, openness: number) => void) | null = null;
   onPeerBlendshapes: ((userId: string, values: Uint8Array) => void) | null = null;
   onPeerSpeaking: ((userId: string, speaking: boolean) => void) | null = null;
+  onPeerScreen: ((userId: string, surfaceId: string | null, stream: MediaStream | null) => void) | null = null;
+  onOwnSignal: unknown = null;
+  onMicChange: unknown = null;
+  onSignalsRead: unknown = null;
+  onSetUp: (() => void) | null = null;
+  partyId = 'me';
+  ice: RTCIceServer[] = [];
   join = jasmine.createSpy('join').and.callFake(async () => {
     this.active.set(true);
+    this.onSetUp?.();
   });
+  setRole = jasmine.createSpy('setRole').and.resolveTo(undefined);
+  skipOwnHistory = jasmine.createSpy('skipOwnHistory').and.resolveTo(undefined);
+  signalOwn = jasmine.createSpy('signalOwn').and.resolveTo('');
+  ownMic = () => null;
+  lendMic = jasmine.createSpy('lendMic');
+  setShare = jasmine.createSpy('setShare');
+  setMic = jasmine.createSpy('setMic').and.callFake(async (on: boolean) => this.micLive.set(on));
   leave = jasmine.createSpy('leave').and.resolveTo(undefined);
   setParticipants = jasmine.createSpy('setParticipants');
   setMaxParticipants = jasmine.createSpy('setMaxParticipants');
+}
+
+/** My other device, as this page sees it. */
+class LinkStub {
+  role = signal<DeviceRole>('alone');
+  other = signal<OtherDevice | null>(null);
+  onHelper: () => Promise<void> = async () => undefined;
+  onActive: () => void = () => undefined;
+  onMessage: (msg: Record<string, unknown>) => void = () => undefined;
+  onTracks: (tracks: (MediaStreamTrack | null)[]) => void = () => undefined;
+  sent: Record<string, unknown>[] = [];
+  send = (msg: Record<string, unknown>) => void this.sent.push(msg);
+  begin = jasmine.createSpy('begin');
+  end = jasmine.createSpy('end');
+  invite = jasmine.createSpy('invite').and.resolveTo(undefined);
+  handle = jasmine.createSpy('handle');
+  setTracks = jasmine.createSpy('setTracks');
+  setState = jasmine.createSpy('setState');
+  join(role: DeviceRole, other: Partial<OtherDevice> = {}): void {
+    this.other.set({ vr: false, inVr: false, mic: false, camera: false, ...other });
+    this.role.set(role);
+  }
 }
 
 class FaceTrackStub {
@@ -69,7 +108,8 @@ class FaceTrackStub {
   blendshapes = signal<Float32Array | null>(null);
   quantized: { values: Uint8Array; ts: number } | null = null;
   latestQuantized = (): { values: Uint8Array; ts: number } | null => this.quantized;
-  start = jasmine.createSpy('start').and.resolveTo(true);
+  onBody: ((joints: Float32Array) => void) | null = null;
+  start = jasmine.createSpy('start').and.callFake(async () => this.status.set('running'));
   stop = jasmine.createSpy('stop');
 }
 
@@ -131,6 +171,7 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
   let mesh: MeshStub;
   let faceTrack: FaceTrackStub;
   let posted: HostEnvelope[];
+  let link: LinkStub;
 
   /** The embedded frame's contentWindow (the only legitimate message source). */
   function frameWindow(): Window {
@@ -175,6 +216,7 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
     matrix = new MatrixStub();
     mesh = new MeshStub();
     faceTrack = new FaceTrackStub();
+    link = new LinkStub();
     TestBed.configureTestingModule({
       imports: [Chat3dHostComponent],
       providers: [
@@ -183,6 +225,7 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
         { provide: GAMES_BASE_URL, useValue: GAMES },
         { provide: MeshCallService, useValue: mesh },
         { provide: FaceTrackService, useValue: faceTrack },
+        { provide: OwnDeviceLink, useValue: link },
       ],
     });
   });
@@ -232,6 +275,149 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
     deliver({ v: 1, t: 'mediaActivate', surfaceId: 'screen-1' });
     expect(component.mediaPanelOpen()).toBeFalse();
     expect(component.activatedPlacement()?.kind).toBe('youtube');
+  });
+
+  const button = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement;
+  const said = (t: string) => posted.filter((e) => e['t'] === t).map((e) => decodeAsGame(e)!);
+  const pose = (seat = -1, x = 1) => deliver({ v: 1, t: 'localPose', x, z: 2, yaw: 0, seat });
+  const FRAME = btoa('x'.repeat(89));
+
+  it('SEAT: whoever sits can stand up from the bar', async () => {
+    await create([enabledConfig()]);
+    pose();
+    fixture.detectChanges();
+    expect(button('btn-chat3d-stand')).toBeNull();
+    pose(3);
+    fixture.detectChanges();
+    button('btn-chat3d-stand').click();
+    expect(said('stand')).toEqual([[]]);
+  });
+
+  it('BUTTONS: microphone and camera go on and off inside the room', async () => {
+    await create([enabledConfig()]);
+    button('btn-chat3d-mic').click();
+    expect(mesh.setMic).toHaveBeenCalledWith(true);
+    button('btn-chat3d-camera').click();
+    expect(faceTrack.start).toHaveBeenCalled();
+    fixture.detectChanges();
+    expect(button('btn-chat3d-camera').textContent).toContain('off');
+    button('btn-chat3d-camera').click();
+    expect(faceTrack.stop).toHaveBeenCalled();
+  });
+
+  it('CAMERA: the joints it sees move my own character', async () => {
+    await create([enabledConfig()], { cameraEnabled: true });
+    deliver({ v: 1, t: 'ready' });
+    faceTrack.onBody!(new Float32Array(CAMERA_BODY_FLOATS).fill(0.5));
+    const [b64] = said('cameraBody')[0] as string[];
+    expect(b64.length).toBe(540);
+    expect(new Float32Array(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer)[100]).toBe(0.5);
+  });
+
+  describe('TWO DEVICES', () => {
+    const face = () => btoa(String.fromCharCode(...new Uint8Array(BLENDSHAPE_COUNT).fill(200)));
+
+    it('looks for my other device only when my character was here before me', async () => {
+      await create([enabledConfig()]);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(link.begin).toHaveBeenCalled();
+      expect(link.invite).not.toHaveBeenCalled();
+      fixture.destroy();
+      await create([enabledConfig(), avatarEvent('@alice:test', 'me')]);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(mesh.setRole).toHaveBeenCalledWith('hold');
+      expect(link.invite).toHaveBeenCalled();
+    });
+
+    it('the headset gets the computer\'s camera, and passes on how everybody moves', async () => {
+      await create([enabledConfig()]);
+      deliver({ v: 1, t: 'ready' });
+      link.join('main', { camera: true });
+      deliver({ v: 1, t: 'vrState', active: true });
+      link.onMessage({ t: 'camera', b64: 'AAAA' });
+      expect(said('cameraBody')).toEqual([['AAAA']]);
+      link.onMessage({ t: 'face', b64: face() });
+      const sent = mesh.blendshapesProvider!() as { values: Uint8Array };
+      expect(sent.values[JAW_OPEN_INDEX]).toBe(200);
+      expect(sent.values[BLENDSHAPE_NAMES.indexOf('eyeBlinkLeft')]).withContext('the headset hides the eyes').toBe(0);
+      deliver({ v: 1, t: 'localBody', b64: FRAME });
+      mesh.onPeerPose!('@bob:test', { x: 1, z: 1, yaw: 0, seat: -1 });
+      expect(link.sent).toContain({ t: 'game', call: 'body', args: ['@alice:test', FRAME] });
+      expect(link.sent).toContain({ t: 'game', call: 'pose', args: ['@bob:test', 1, 1, 0, -1] });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="chat3d-link-note"]').textContent).toContain('camera helps');
+    });
+
+    it('the computer lends its camera instead of moving me itself, and shows what the headset says', async () => {
+      await create([enabledConfig()]);
+      deliver({ v: 1, t: 'ready' });
+      link.join('helper', { vr: true, inVr: true });
+      faceTrack.onBody!(new Float32Array(CAMERA_BODY_FLOATS));
+      expect(said('cameraBody')).toEqual([]);
+      expect(link.sent.some((m) => m['t'] === 'camera')).toBeTrue();
+      link.onMessage({ t: 'game', call: 'body', args: ['@alice:test', FRAME] });
+      expect(said('body')).toEqual([['@alice:test', FRAME]]);
+      const before = posted.length;
+      link.onMessage({ t: 'game', call: 'placeMedia', args: ['screen-1', '{}', null] });
+      expect(posted.length).withContext('only movements, nothing else').toBe(before);
+    });
+
+    it('whichever I walk on leads, and the other does not answer back', async () => {
+      await create([enabledConfig()]);
+      deliver({ v: 1, t: 'ready' });
+      link.join('helper');
+      pose(-1, 1);
+      expect(link.sent.filter((m) => m['t'] === 'pose')).toEqual([{ t: 'pose', args: [1, 2, 0, -1] }]);
+      link.onMessage({ t: 'game', call: 'pose', args: ['@alice:test', 4, 2, 0, -1] });
+      pose(-1, 4);
+      expect(link.sent.filter((m) => m['t'] === 'pose').length).toBe(1);
+    });
+
+    it('leaving on one device keeps my character while the other is still here', async () => {
+      await create([enabledConfig()]);
+      link.join('helper');
+      matrix.setStateEvent.calls.reset();
+      fixture.destroy();
+      expect(mesh.leave).toHaveBeenCalledWith('replaced');
+      expect(matrix.setStateEvent).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('A WINDOW ON THE TV', () => {
+    const windowStream = () => document.createElement('canvas').captureStream(5);
+    const moderator = (id: string) => stateEvent('m.room.power_levels', { users: { [id]: 50 }, users_default: 0, state_default: 50 });
+
+    it('shows the window of a member who may place media, and of nobody else', async () => {
+      await create([enabledConfig(), moderator('@bob:test'), avatarEvent('@bob:test', 'bob'), avatarEvent('@eve:test', 'eve')]);
+      deliver({ v: 1, t: 'ready' });
+      mesh.onPeerScreen!('@eve:test', 'screen-1', windowStream());
+      expect(component.shared()).toBeNull();
+      mesh.onPeerScreen!('@bob:test', 'screen-1', windowStream());
+      expect(component.shared()?.label).toContain('bob');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(said('live')).toEqual([['screen-1']]);
+      mesh.onPeerScreen!('@bob:test', null, null);
+      expect(component.shared()).toBeNull();
+    });
+
+    it('mine goes to the others only when I may place media; to my own headset always', async () => {
+      const stream = windowStream();
+      spyOn(navigator.mediaDevices, 'getDisplayMedia').and.resolveTo(stream);
+      await create([enabledConfig(), moderator('@bob:test')]);
+      fixture.detectChanges();
+      expect(button('btn-chat3d-share').disabled).toBeTrue();
+      link.join('helper', { vr: true });
+      fixture.detectChanges();
+      expect(button('btn-chat3d-share').disabled).toBeFalse();
+      await component.toggleShare();
+      expect(mesh.setShare).toHaveBeenCalledWith(null);
+      expect(mesh.setShare).not.toHaveBeenCalledWith(jasmine.objectContaining({ surfaceId: 'screen-1' }));
+      expect(link.setTracks.calls.mostRecent().args[0][1]).toBe(stream.getVideoTracks()[0]);
+      expect(link.sent).toContain({ t: 'window', on: true });
+      component.stopShare();
+      expect(stream.getVideoTracks()[0].readyState).toBe('ended');
+    });
   });
 
   it('embeds the games wasm bundle in matrix mode with XR/mic/camera allow and NO sandbox', async () => {
@@ -1088,12 +1274,9 @@ describe('Chat3dHostComponent (iframe embed + §5 postMessage bridge, host side)
     expect(fixture.nativeElement.querySelectorAll('[data-testid="chat3d-av-note"]').length).toBe(2);
   });
 
-  it('camera notes surface only when the camera was requested', async () => {
+  it('camera notes show for a camera turned on in the room too', async () => {
     await create([enabledConfig()], { cameraEnabled: false });
-    faceTrack.note.set('Face tracking failed to load — your avatar\'s mouth follows your voice instead.');
-    fixture.detectChanges();
     expect(component.avNotes()).toEqual([]);
-    await create([enabledConfig()], { cameraEnabled: true });
     faceTrack.note.set('Face tracking failed to load — your avatar\'s mouth follows your voice instead.');
     fixture.detectChanges();
     expect(component.avNotes().join(' ').toLowerCase()).toContain('face tracking failed');
