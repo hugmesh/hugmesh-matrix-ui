@@ -104,35 +104,8 @@ export class TimelineComponent implements OnChanges {
       }
       map.set(e.eventId, e);
     }
-    // A removal or an edit arrives as an event of its own. Fold both into the message they are about, so a
-    // deleted message loses its text and an edited one shows its new text, instead of the original staying as
-    // it was (and the edit showing up as a second "* text" message).
-    for (const e of map.values()) {
-      if (e.type === 'm.room.redaction' && e.redacts) {
-        const target = map.get(e.redacts);
-        if (target) target.redacted = true;
-      }
-    }
-    const newestEdit = new Map<string, TimelineEvent>();
-    for (const e of map.values()) {
-      const targetId = e.relatesTo?.rel_type === 'm.replace' ? e.relatesTo.event_id : undefined;
-      if (e.type !== 'm.room.message' || !targetId || e.redacted) continue;
-      const target = map.get(targetId);
-      if (!target || target.sender !== e.sender) continue;
-      const seen = newestEdit.get(targetId);
-      if (!seen || e.originServerTs >= seen.originServerTs) newestEdit.set(targetId, e);
-    }
-    for (const [targetId, edit] of newestEdit) {
-      const target = map.get(targetId)!;
-      const body = edit.content?.['m.new_content']?.body ?? edit.body;
-      if (typeof body === 'string') {
-        target.editedBody = body.replace(/^\* /, '');
-        target.edited = true;
-      }
-    }
-    const isEditEvent = (e: TimelineEvent) => e.relatesTo?.rel_type === 'm.replace';
     const merged = [...map.values()]
-      .filter((e) => (e.type === 'm.room.message' || e.type === 'm.sticker') && !isEditEvent(e))
+      .filter((e) => e.type === 'm.room.message' || e.type === 'm.sticker')
       .sort((a, b) => a.originServerTs - b.originServerTs);
     // Replies per thread root, counted from what is on screen (never lower than
     // the server-side aggregate, which also counts replies outside this window).
@@ -391,7 +364,6 @@ export class TimelineComponent implements OnChanges {
   }
 
   displayBody(e: TimelineEvent): string {
-    if (e.editedBody !== undefined) return e.editedBody;
     const nc = e.content?.['m.new_content'];
     return (nc?.body ?? e.body ?? '').replace(/^\* /, '');
   }
