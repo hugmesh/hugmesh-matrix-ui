@@ -31,6 +31,16 @@ const HOSTILE = '@user-eve:tenant-a.test';
  *  changes per sliding 5-second window. */
 const SCENE_BURST_MAX_PER_WINDOW = 3;
 const SCENE_BURST_WINDOW_MS = 5_000;
+/** How far the RECORDED timestamps may trail the limiter's own clock. The
+ *  limiter stamps a change when `allow()` runs; the MutationObserver stamps it
+ *  later, when change detection writes the new <img src>, and that delay varies
+ *  (a busy runner, the per-step screenshot). So a change the limiter let through
+ *  exactly 5000ms after the first one can be RECORDED a few ms inside the
+ *  window, and a correct limiter reads as 4-in-5s. The check below therefore
+ *  uses a window shortened by this slack. It stays under half the call view's
+ *  1Hz pump interval, so anything the limiter really lets slip (no limiter, a
+ *  4-per-window budget) still lands a whole poll early and still fails. */
+const RECORDED_CLOCK_SLACK_MS = 500;
 
 /** Scenes served in the rate-limit burst (manifest ids, so each resolves to a
  *  real background <img src> the stage can actually swap to). */
@@ -251,12 +261,16 @@ Then('the stage applied strictly fewer scenes than the room served', async ({ pa
   expect(applied.length, 'the stage must still be applying SOME scenes').toBeGreaterThan(0);
   // And the CONTRACT itself (SceneRateLimiter's default 3 changes per 5s
   // window), asserted on the recorded timestamps rather than inferred from the
-  // totals: no 5-second span may hold more than 3 applied changes.
+  // totals: no 5-second span may hold more than 3 applied changes. The span is
+  // shortened by RECORDED_CLOCK_SLACK_MS because these timestamps are taken
+  // when the DOM changes, not on the limiter's clock (see the constant).
+  const span = SCENE_BURST_WINDOW_MS - RECORDED_CLOCK_SLACK_MS;
   for (const start of applied) {
-    const inWindow = applied.filter((a) => a.t >= start.t && a.t < start.t + SCENE_BURST_WINDOW_MS);
+    const inWindow = applied.filter((a) => a.t >= start.t && a.t < start.t + span);
     expect(
       inWindow.length,
-      `${inWindow.length} scenes applied within ${SCENE_BURST_WINDOW_MS}ms of ${start.src}`,
+      `${inWindow.length} scenes applied within ${span}ms of ${start.src} ` +
+        `(applied at ${applied.map((a) => a.t - applied[0].t).join(', ')}ms)`,
     ).toBeLessThanOrEqual(SCENE_BURST_MAX_PER_WINDOW);
   }
 });
