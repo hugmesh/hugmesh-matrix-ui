@@ -4,7 +4,9 @@
 # Deployed to the hugmesh-frontend namespace, fronted by the fe-gateway at
 # /social/matrix. (projects/host is a local dev/E2E shell only, not deployed.)
 # Angular CLI 22 requires Node >= 24.15.
-FROM node:24-alpine AS build
+# The build stage runs on the builder's own processor: what it makes (a jar or static
+# files) is the same for every architecture. Only the final stage is per platform.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
