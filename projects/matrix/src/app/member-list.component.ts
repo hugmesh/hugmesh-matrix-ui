@@ -10,6 +10,7 @@ import { RoleActionsComponent } from './role-actions.component';
 import { accessibleName } from './accessible-name';
 import { displayLabel } from './display-label';
 import { mountRoute } from './mount-route';
+import { LookRootDirective } from './look/look-root.directive';
 
 /**
  * Element Web MemberList / right panel. Joined members with avatar + display
@@ -20,6 +21,8 @@ import { mountRoute } from './mount-route';
  */
 @Component({
   selector: 'hug-member-list',
+  // Look root: the member's general look (theme, light/dark, text size...) applies here.
+  hostDirectives: [LookRootDirective],
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, RoleActionsComponent, MeshUserPickerComponent],
   templateUrl: './member-list.component.html',

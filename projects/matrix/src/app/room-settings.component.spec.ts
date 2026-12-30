@@ -1,3 +1,4 @@
+import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -72,6 +73,10 @@ describe('RoomSettingsComponent', () => {
 
   it('NAMES power-level users (display name the service has seen, else localpart), full mxid as secondary text', () => {
     (matrix as any).displayNameOf = (id: string) => (id === '@admin:test' ? 'Room Admin' : undefined);
+    // displayNameOf is a plain lookup, not a signal, so nothing marks this OnPush view for
+    // check when a name becomes known; mark it here as a new room event would. Without this
+    // the DOM assertion depended on a framework tick still being pending.
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
     expect(component.powerUsers()).toEqual([{ userId: '@admin:test', label: 'Room Admin', level: 100 }]);
     const row: HTMLElement = fixture.nativeElement.querySelector('[data-testid="power-user-@admin:test"]');

@@ -24,6 +24,7 @@ import { CHAT3D_AVATAR_TYPE } from './chat3d/chat3d-avatar.service';
 import { senderMayDriveScene } from './vn/scenes/vn-scene-moderation';
 import { mountRoute } from './mount-route';
 import { displayLabel } from './display-label';
+import { LookRootDirective } from './look/look-root.directive';
 
 /** Localpart of the Meshtastic bridge appservice bot (`@meshbridge:<server>`). */
 export const MESH_BRIDGE_BOT_LOCALPART = 'meshbridge';
@@ -37,6 +38,8 @@ export const MESH_BRIDGE_BOT_LOCALPART = 'meshbridge';
  */
 @Component({
   selector: 'hug-room-settings',
+  // Look root: the member's general look (theme, light/dark, text size...) applies here.
+  hostDirectives: [LookRootDirective],
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, MeshUserPickerComponent],
   templateUrl: './room-settings.component.html',

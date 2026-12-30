@@ -4,30 +4,30 @@
 // ends: on a phone it ate a third of the screen and crushed the timeline, and on a wide
 // desktop it stayed narrow while room names truncated beside acres of empty space.
 // clamp() scales it with the viewport and needs no breakpoints to do it.
-.room-list{width:clamp(160px, 18vw, 320px);flex:none;border-right:1px solid #eee;padding:6px;overflow:auto}
+.room-list{width:clamp(160px, 18vw, 320px);flex:none;border-right:1px solid var(--hugm-divider, #eee);padding:6px;overflow:auto}
 // PHONE: the chat shell stacks this list ABOVE the room pane (matrix-chat
 // component styles), so the column floor and the side border go; it spans the
 // width and closes with a bottom border instead.
 @media (max-width: t.$bp-phone) {
-  .room-list{width:auto;border-right:0;border-bottom:1px solid #eee}
+  .room-list{width:auto;border-right:0;border-bottom:1px solid var(--hugm-divider, #eee)}
 }
 .toolbar,.join{display:flex;gap:4px;margin-bottom:6px}
 .join input{flex:1;min-width:0}
 // The panel is DARK and the text inherits light: a light fill here (#f7f7f7,
 // #f0f0f0, #e2ecff before) put the room names and the dialog's help on a
 // near-white box at ~1.03:1. Fills are translucent light/accent tints instead.
-.dialog{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;background:rgba(255,255,255,.04);padding:6px;border-radius:6px}
+.dialog{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;background:rgba(var(--hugm-tint-rgb, 255, 255, 255),.04);padding:6px;border-radius:6px}
 ul{list-style:none;margin:0 0 8px;padding:0}
-h4{margin:6px 0 2px;font-size:12px;color:t.$text-muted;text-transform:uppercase}
-.room{display:flex;align-items:center;gap:8px;padding:4px;border-radius:6px;text-decoration:none;color:inherit}
-.room:hover{background:rgba(255,255,255,.08)}
+h4{margin:6px 0 2px;font-size:calc(12px * var(--hugm-text-scale, 1));color:t.$text-muted;text-transform:uppercase}
+.room{display:flex;align-items:center;gap:8px;padding:var(--hugm-row-pad, 4px);border-radius:6px;text-decoration:none;color:inherit}
+.room:hover{background:rgba(var(--hugm-tint-rgb, 255, 255, 255),.08)}
 .room.active{background:rgba(124,77,255,.32)}
 .avatar{width:24px;height:24px;border-radius:50%;background:#ddd center/cover no-repeat;flex:none}
 .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;contain:inline-size} // see room-view .topic
-.badge{background:#3a6df0;color:#fff;border-radius:10px;font-size:11px;padding:0 6px}
+.badge{background:#3a6df0;color:#fff;border-radius:10px;font-size:calc(11px * var(--hugm-text-scale, 1));padding:0 6px}
 .invite{display:flex;align-items:center;gap:6px;padding:4px;border-radius:6px;flex-wrap:wrap}
-.invite .inviter{font-size:11px;color:t.$text-muted;flex-basis:100%}
-.invite button{font-size:11px}
+.invite .inviter{font-size:calc(11px * var(--hugm-text-scale, 1));color:t.$text-muted;flex-basis:100%}
+.invite button{font-size:calc(11px * var(--hugm-text-scale, 1))}
 
 // Form controls in the create-room / start-chat dialogs: 24px at least (the select was 21px), 44px on a narrow or touch screen.
 .dialog select,

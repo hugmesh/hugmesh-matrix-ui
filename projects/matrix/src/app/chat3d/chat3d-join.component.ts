@@ -10,6 +10,7 @@ import { ActiveForgeCharacter, CharacterForgeBffService } from './character-forg
 import { randomChar3dConfig } from './char3d-config';
 import { Chat3dHostComponent } from './chat3d-host.component';
 import { mountRoute } from '../mount-route';
+import { LookRootDirective } from '../look/look-root.directive';
 
 /**
  * The 3D-room JOIN MENU at `rooms/:roomId/chat3d` — the doorway between a
@@ -27,6 +28,8 @@ import { mountRoute } from '../mount-route';
  */
 @Component({
   selector: 'hug-chat3d-join',
+  // Look root: the member's general look (theme, light/dark, text size...) applies here.
+  hostDirectives: [LookRootDirective],
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, Chat3dHostComponent],
   templateUrl: './chat3d-join.component.html',

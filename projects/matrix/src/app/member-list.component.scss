@@ -5,18 +5,18 @@ header{display:flex;justify-content:space-between;align-items:center}
 .invite-row{display:flex;gap:4px;margin:6px 0}
 .invite-row input{flex:1;min-width:0}
 .invite-row hug-mesh-user-picker{flex:1;min-width:0}
-.status{font-size:12px;color:var(--hug-text-muted, #a8acc4)} // = t.$text-muted (styles/_tokens.scss)
+.status{font-size:calc(12px * var(--hugm-text-scale, 1));color:var(--hug-text-muted, #a8acc4)} // = t.$text-muted (styles/_tokens.scss)
 ul{list-style:none;margin:0;padding:0}
-.member{display:flex;align-items:center;gap:8px;padding:4px 0}
+.member{display:flex;align-items:center;gap:8px;padding:var(--hugm-row-pad, 4px) 0}
 .avatar{width:24px;height:24px;border-radius:50%;background:#ddd center/cover no-repeat;flex:none}
 .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.power{font-size:11px;color:#555;background:#eee;border-radius:8px;padding:0 6px}
+.power{font-size:calc(11px * var(--hugm-text-scale, 1));color:#555;background:#eee;border-radius:8px;padding:0 6px}
 .dot{width:8px;height:8px;border-radius:50%;background:#bbb}
 .dot.online{background:#3ba55d}.dot.unavailable{background:#faa61a}
-.kick{font-size:11px}
+.kick{font-size:calc(11px * var(--hugm-text-scale, 1))}
 
 // Refused-roster notices: colours INHERIT the host theme (contrast follows the
 // page); border + bold first line mark the notice without relying on colour.
 .access-note{margin:8px 0;padding:10px 12px;border:1px solid currentColor;border-left-width:4px;border-radius:8px}
-.access-note p{margin:0;font-size:13px}
+.access-note p{margin:0;font-size:calc(13px * var(--hugm-text-scale, 1))}
 .access-note .access-title{font-weight:700;margin-bottom:4px}

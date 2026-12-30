@@ -13,19 +13,19 @@
 
 .role-actions-trigger {
   background: transparent;
-  color: t.$light;
-  border: 1px solid rgba(t.$neon, t.$opacity-border);
+  color: var(--hugm-text-soft, #bbbbbb);
+  border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
   border-radius: t.$radius-sm;
   cursor: pointer;
-  font-size: 14px;
+  font-size:calc(14px * var(--hugm-text-scale, 1));
   line-height: 1;
   padding: 4px 8px;
   transition: border-color t.$transition-base, color t.$transition-base;
 
   &:hover,
   &:focus-visible {
-    color: t.$neon-bright;
-    border-color: rgba(t.$neon, 0.5);
+    color: var(--hugm-accent-bright, #ffe566);
+    border-color: rgba(var(--hugm-accent-rgb, 255, 215, 0), 0.5);
   }
 }
 
@@ -37,7 +37,7 @@
   right: 0;
   width: min(360px, 90vw);
   padding: 12px;
-  color: t.$offwhite;
+  color: var(--hugm-text-strong, #e8e8e8);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -53,7 +53,7 @@
   margin: 0;
   padding: 6px 8px;
   border-radius: t.$radius-sm;
-  font-size: 13px;
+  font-size:calc(13px * var(--hugm-text-scale, 1));
 
   &.status {
     background: rgba(t.$pastel-mint, 0.12);
@@ -71,7 +71,7 @@
 }
 
 .tier {
-  border-top: 1px solid rgba(t.$neon, t.$opacity-border);
+  border-top: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
   padding-top: 8px;
 
   &:first-of-type {
@@ -81,16 +81,16 @@
 
   h4 {
     margin: 0 0 6px;
-    font-size: 13px;
+    font-size:calc(13px * var(--hugm-text-scale, 1));
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: t.$neon;
+    color: var(--hugm-accent, #ffd700);
   }
 
   h5 {
     margin: 8px 0 4px;
-    font-size: 12px;
-    color: t.$light;
+    font-size:calc(12px * var(--hugm-text-scale, 1));
+    color: var(--hugm-text-soft, #bbbbbb);
   }
 }
 
@@ -111,9 +111,9 @@
   select {
     flex: 1 1 auto;
     min-width: 0;
-    background: rgba(t.$black, 0.4);
-    color: t.$offwhite;
-    border: 1px solid rgba(t.$neon, t.$opacity-border);
+    background: rgba(var(--hugm-shade-rgb, 10, 10, 10), 0.4);
+    color: var(--hugm-text-strong, #e8e8e8);
+    border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
     border-radius: t.$radius-sm;
     padding: 4px 6px;
   }
@@ -124,17 +124,17 @@
 }
 
 button {
-  background: rgba(t.$neon, 0.12);
-  color: t.$neon-bright;
-  border: 1px solid rgba(t.$neon, 0.4);
+  background: rgba(var(--hugm-accent-rgb, 255, 215, 0), 0.12);
+  color: var(--hugm-accent-bright, #ffe566);
+  border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), 0.4);
   border-radius: t.$radius-sm;
   cursor: pointer;
   padding: 4px 10px;
-  font-size: 13px;
+  font-size:calc(13px * var(--hugm-text-scale, 1));
 
   &:hover,
   &:focus-visible {
-    background: rgba(t.$neon, 0.2);
+    background: rgba(var(--hugm-accent-rgb, 255, 215, 0), 0.2);
   }
 }
 
@@ -149,8 +149,8 @@ button {
     align-items: center;
     gap: 8px;
     padding: 4px 0;
-    font-size: 13px;
-    border-bottom: 1px dashed rgba(t.$mid, 0.6);
+    font-size:calc(13px * var(--hugm-text-scale, 1));
+    border-bottom: 1px dashed rgba(var(--hugm-fill-rgb, 58, 58, 58), 0.6);
   }
 }
 
@@ -163,7 +163,7 @@ button {
 
   .full-id {
     display: block;
-    font-size: 11px;
+    font-size:calc(11px * var(--hugm-text-scale, 1));
     opacity: 0.75;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -173,9 +173,9 @@ button {
 .b-platform,
 .q-kind,
 .q-status {
-  font-size: 11px;
-  color: t.$light;
-  background: rgba(t.$mid, 0.5);
+  font-size:calc(11px * var(--hugm-text-scale, 1));
+  color: var(--hugm-text-soft, #bbbbbb);
+  background: rgba(var(--hugm-fill-rgb, 58, 58, 58), 0.5);
   border-radius: t.$radius-sm;
   padding: 0 6px;
 }
@@ -200,8 +200,8 @@ button {
 }
 
 .empty {
-  font-size: 12px;
-  color: t.$muted;
+  font-size:calc(12px * var(--hugm-text-scale, 1));
+  color: var(--hugm-text-faint, #777777);
   margin: 4px 0;
 }
 
@@ -211,8 +211,8 @@ button {
 }
 
 .stub-note {
-  font-size: 11px;
-  color: t.$muted;
+  font-size:calc(11px * var(--hugm-text-scale, 1));
+  color: var(--hugm-text-faint, #777777);
   font-style: italic;
   margin: 6px 0 0;
 }

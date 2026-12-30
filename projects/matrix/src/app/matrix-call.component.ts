@@ -12,6 +12,7 @@ import { CharacterFrames, CharacterPackService, framesOf, parseFrames } from './
 import { CharacterPicture, CharacterPictureService } from './vn/character-picture.service';
 import { DEFAULT_EXPRESSION, Expression, expressionForEvent } from './vn/expression';
 import { INVITE_LIFETIME_MS, MESH_CALL_ID_PREFIX, inviteIsFresh } from './rtc/call-invite';
+import { LookRootDirective } from './look/look-root.directive';
 
 /**
  * How the call renders: `video` = the original camera-tile call (default,
@@ -111,6 +112,8 @@ const MAX_QUEUED_CANDIDATES = 64;
  */
 @Component({
   selector: 'hug-matrix-call',
+  // Look root: the member's general look (theme, light/dark, text size...) applies here.
+  hostDirectives: [LookRootDirective],
   standalone: true,
   imports: [CommonModule, VnStageComponent, VnSceneControlsComponent],
   templateUrl: './matrix-call.component.html',

@@ -1,0 +1,61 @@
+<section class="look" data-testid="look-panel" aria-labelledby="look-heading">
+  <h4 id="look-heading">Look</h4>
+  <p id="look-help" class="section-help" data-testid="look-help">
+    How Matrix looks for you: colours, light or dark, font and text size. Saved to your account
+    and applied straight away. Your chat preset and bubble colours are set below.
+  </p>
+
+  @for (g of groups; track g.field) {
+    <fieldset class="look-group" [attr.data-testid]="'look-group-' + g.field"
+              [attr.aria-describedby]="'look-help-' + g.field">
+      <legend>{{ g.legend }}</legend>
+      <div class="look-options">
+        @for (o of g.options; track o.value) {
+          <label class="look-option" [class.selected]="value(g.field) === o.value">
+            <input type="radio" [name]="'look-' + g.field" [value]="o.value"
+                   [checked]="value(g.field) === o.value"
+                   [attr.data-testid]="'look-' + g.field + '-' + o.value"
+                   (change)="choose(g.field, o.value, o.label, g.legend)" />
+            {{ o.label }}
+          </label>
+        }
+      </div>
+      <p class="field-help" [id]="'look-help-' + g.field">{{ g.help }}</p>
+    </fieldset>
+  }
+
+  <div class="look-switches">
+    <label class="look-switch">
+      <input type="checkbox" data-testid="look-highContrast" [checked]="prefs().highContrast"
+             aria-describedby="look-help-contrast"
+             (change)="setHighContrast($any($event.target).checked)" />
+      High contrast
+    </label>
+    <p class="field-help" id="look-help-contrast">Brighter text and borders. Starts on if your device asks for more contrast.</p>
+    <label class="look-switch">
+      <input type="checkbox" data-testid="look-reducedMotion" [checked]="prefs().reducedMotion"
+             aria-describedby="look-help-motion"
+             (change)="setReducedMotion($any($event.target).checked)" />
+      Reduced motion
+    </label>
+    <p class="field-help" id="look-help-motion">Turns off animations. Starts on if your device asks for less motion.</p>
+  </div>
+
+  <div class="look-actions">
+    <button type="button" data-testid="look-reset" aria-describedby="look-reset-help" (click)="reset()">
+      Reset to the default
+    </button>
+    <p class="field-help" id="look-reset-help">Drops your own choices; your domain's default look applies again.</p>
+    @if (isAdmin()) {
+      <button type="button" data-testid="look-save-default" aria-describedby="look-default-help"
+              (click)="saveForEveryone()">
+        Save as the default for everyone
+      </button>
+      <p class="field-help" id="look-default-help">
+        Admins only. Members who have not chosen their own look get this one, on your domain only.
+      </p>
+    }
+  </div>
+
+  <p class="sr" role="status" aria-live="polite" data-testid="look-announcement">{{ announcement() }}</p>
+</section>

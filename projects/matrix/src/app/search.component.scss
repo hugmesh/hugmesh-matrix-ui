@@ -3,12 +3,12 @@
 .search-view{padding:8px;max-width:560px}
 .bar{display:flex;gap:6px}
 .bar input{flex:1;padding:6px}
-.scope{font-size:12px;color:t.$text-muted}
-.count{font-size:12px;color:t.$text-muted}
+.scope{font-size:calc(12px * var(--hugm-text-scale, 1));color:t.$text-muted}
+.count{font-size:calc(12px * var(--hugm-text-scale, 1));color:t.$text-muted}
 .results{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 // A result card on the DARK panel: its text inherits light, so the fill is a
 // translucent light tint (a #f7f7f7 card put that text at ~1.1:1).
-.result a{display:flex;flex-direction:column;text-decoration:none;color:inherit;background:rgba(255,255,255,.04);border-radius:6px;padding:6px}
-.sender{font-weight:600;font-size:13px}
-.room{font-size:11px;color:t.$text-muted}
-.snippet{font-size:13px}
+.result a{display:flex;flex-direction:column;text-decoration:none;color:inherit;background:rgba(var(--hugm-tint-rgb, 255, 255, 255),.04);border-radius:6px;padding:6px}
+.sender{font-weight:600;font-size:calc(13px * var(--hugm-text-scale, 1))}
+.room{font-size:calc(11px * var(--hugm-text-scale, 1));color:t.$text-muted}
+.snippet{font-size:calc(13px * var(--hugm-text-scale, 1))}

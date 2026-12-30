@@ -13,6 +13,7 @@ import { ClientConnectBannerComponent } from './client-connect/client-connect-ba
 import { VIEW_RELOAD_EVENT } from './shell-events';
 import { MemberListComponent } from './member-list.component';
 import { wideViewport } from './wide-viewport';
+import { LookRootDirective } from './look/look-root.directive';
 
 /**
  * Standalone Matrix chat shell. Federated into the hugmesh.net host and
@@ -34,7 +35,7 @@ import { wideViewport } from './wide-viewport';
   // The shell host doubles as a chat-theme root: ChatThemeService stamps the
   // user's data-matrix-*/--hugm-chat-* theming here (never on <body>), scoped
   // by the :host rules this component's stylesheet includes.
-  hostDirectives: [ChatThemeRootDirective],
+  hostDirectives: [ChatThemeRootDirective, LookRootDirective],
   templateUrl: './matrix-chat.component.html',
   styleUrl: './matrix-chat.component.scss',
 })

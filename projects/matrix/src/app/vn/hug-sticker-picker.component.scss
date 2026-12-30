@@ -43,7 +43,7 @@
 .sticker-picker .sp-empty,
 .sticker-picker .sp-status {
   margin: 4px;
-  font-size: 13px;
+  font-size:calc(13px * var(--hugm-text-scale, 1));
   color: #444;
 }
 

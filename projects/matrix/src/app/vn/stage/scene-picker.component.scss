@@ -13,7 +13,7 @@
 
 .picker-heading {
   margin: 0 0 0.4rem;
-  font-size: 0.8rem;
+  font-size:calc(0.8rem * var(--hugm-text-scale, 1));
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--hug-text-muted);
@@ -30,14 +30,14 @@
   flex-direction: column;
   gap: 0.3rem;
   padding: 0.35rem;
-  background: rgba(t.$surface, 0.6);
-  border: 1px solid rgba(t.$neon, t.$opacity-border);
+  background: rgba(var(--hugm-surface-rgb, 28, 28, 28), 0.6);
+  border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
   border-radius: t.$radius-sm;
   color: var(--hug-text);
   cursor: pointer;
 
   &.selected {
-    border-color: t.$neon;
+    border-color: var(--hugm-accent, #ffd700);
     @include m.neon-glow;
   }
 }
@@ -52,7 +52,7 @@
   background: linear-gradient(180deg, var(--hug-bg-1) 0%, var(--hug-bg-0) 100%);
 }
 .scene-name {
-  font-size: 0.8rem;
+  font-size:calc(0.8rem * var(--hugm-text-scale, 1));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -70,8 +70,8 @@
   align-items: center;
   gap: 0.25rem;
   padding: 0.35rem;
-  background: rgba(t.$surface, 0.6);
-  border: 1px solid rgba(t.$neon, t.$opacity-border);
+  background: rgba(var(--hugm-surface-rgb, 28, 28, 28), 0.6);
+  border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
   border-radius: t.$radius-sm;
   color: var(--hug-text);
   cursor: pointer;
@@ -88,7 +88,7 @@
   }
 }
 .prop-name {
-  font-size: 0.75rem;
+  font-size:calc(0.75rem * var(--hugm-text-scale, 1));
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -109,13 +109,13 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.25rem 0.4rem;
-  border: 1px solid rgba(t.$neon, t.$opacity-border);
+  border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
   border-radius: t.$radius-sm;
-  background: rgba(t.$surface, 0.4);
+  background: rgba(var(--hugm-surface-rgb, 28, 28, 28), 0.4);
 }
 .placed-name {
   flex: 1 1 auto;
-  font-size: 0.85rem;
+  font-size:calc(0.85rem * var(--hugm-text-scale, 1));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -128,8 +128,8 @@
   min-width: 2.75rem;
   min-height: 2.75rem;
   border-radius: t.$radius-sm;
-  border: 1px solid rgba(t.$neon, t.$opacity-border);
-  background: rgba(t.$mid, 0.5);
+  border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
+  background: rgba(var(--hugm-fill-rgb, 58, 58, 58), 0.5);
   color: var(--hug-text);
   cursor: pointer;
 }
@@ -140,7 +140,7 @@
 // Announced placed-prop cap notice (see MAX_PROPS in vn-scene-state.service).
 .prop-cap-note {
   margin: 0.4rem 0 0;
-  font-size: 0.8rem;
+  font-size:calc(0.8rem * var(--hugm-text-scale, 1));
   color: var(--hug-text-muted);
 }
 
@@ -150,7 +150,7 @@
 .prop-tile:focus-visible,
 .move-btn:focus-visible,
 .remove-btn:focus-visible {
-  outline: 2px solid t.$neon;
+  outline: 2px solid var(--hugm-accent, #ffd700);
   outline-offset: 2px;
 }
 

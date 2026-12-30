@@ -9,15 +9,15 @@
 /* Same "don't ship a raw UA button" rule the action toolbar below follows:
  * this used to be a bare grey <button> in the middle of a dark chat log. */
 .paginate{
-  align-self:center;margin:4px;font-size:12px;padding:4px 10px;line-height:1.4;
-  color:t.$offwhite;background:rgba(t.$neon,0.10);
-  border:1px solid rgba(t.$neon,t.$opacity-border);border-radius:t.$radius-sm;cursor:pointer;
+  align-self:center;margin:4px;font-size:calc(12px * var(--hugm-text-scale, 1));padding:4px 10px;line-height:1.4;
+  color:var(--hugm-text-strong, #e8e8e8);background:rgba(var(--hugm-accent-rgb, 255, 215, 0),0.10);
+  border:1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0),t.$opacity-border);border-radius:t.$radius-sm;cursor:pointer;
   transition:background-color t.$transition-base,border-color t.$transition-base,color t.$transition-base;
 }
 /* Hover/focus changes COLOUR only — never padding/border-width — so the
  * control cannot resize under the pointer (see .actions below). */
-.paginate:hover,.paginate:focus-visible{background:rgba(t.$neon,0.22);border-color:rgba(t.$neon,0.5);color:t.$neon-bright}
-.day-separator{text-align:center;color:#888;font-size:12px;margin:6px 0}
+.paginate:hover,.paginate:focus-visible{background:rgba(var(--hugm-accent-rgb, 255, 215, 0),0.22);border-color:rgba(var(--hugm-accent-rgb, 255, 215, 0),0.5);color:var(--hugm-accent-bright, #ffe566)}
+.day-separator{text-align:center;color:var(--hugm-text-dim, #888);font-size:calc(12px * var(--hugm-text-scale, 1));margin:6px 0}
 /* Row = avatar | bubble | action toolbar. The toolbar is the third column and
  * is ALWAYS laid out (see .actions), so the row's geometry never depends on
  * whether the pointer is over it. */
@@ -28,20 +28,20 @@
  * lets the flex child actually shrink below its content width on phones. */
 .bubble{display:flex;flex-direction:column;gap:2px;min-width:0;max-width:46rem;overflow-wrap:anywhere;background:var(--hugm-chat-bubble-theirs, transparent);color:var(--hugm-chat-bubble-theirs-text, inherit);border-radius:var(--hugm-chat-bubble-radius, 0);padding:var(--hugm-chat-bubble-pad, 0)}
 .bubble.mine{background:var(--hugm-chat-bubble-mine, transparent);color:var(--hugm-chat-bubble-mine-text, inherit)}
-.sender{font-weight:600;font-size:13px;color:var(--hugm-chat-accent, inherit)}
+.sender{font-weight:600;font-size:calc(13px * var(--hugm-text-scale, 1));color:var(--hugm-chat-accent, inherit)}
 /* Radio-provenance chip, following the .pill/.badge chip conventions. */
-.mesh-badge{font-size:11px;border:1px solid #b7a7e6;border-radius:12px;background:#f0ebfb;color:#4b3a7a;padding:0 6px;align-self:flex-start;white-space:nowrap}
+.mesh-badge{font-size:calc(11px * var(--hugm-text-scale, 1));border:1px solid #b7a7e6;border-radius:12px;background:#f0ebfb;color:#4b3a7a;padding:0 6px;align-self:flex-start;white-space:nowrap}
 /* --hug-text-muted, not #666: #666 was 3.23:1 on the dark panel (WCAG 1.4.3). */
-.reply-quote{font-size:12px;color:var(--hug-text-muted, #a8acc4);border-left:2px solid #ccc;padding-left:6px}
-.edited-marker,.redacted-marker{color:#999;font-size:11px}
+.reply-quote{font-size:calc(12px * var(--hugm-text-scale, 1));color:var(--hug-text-muted, #a8acc4);border-left:2px solid #ccc;padding-left:6px}
+.edited-marker,.redacted-marker{color:var(--hugm-text-dim, #999);font-size:calc(11px * var(--hugm-text-scale, 1))}
 .media{max-width:240px;max-height:240px;border-radius:6px}
 // MSC2545 stickers render smaller than inline images and keep transparency
 // (no bubble-like rounding — a sticker is its own visual object).
 .media.sticker{max-width:160px;max-height:160px;border-radius:0;background:transparent;display:block}
 .reactions{display:flex;gap:4px;flex-wrap:wrap}
-.pill{font-size:12px;border:1px solid #ccc;border-radius:12px;background:#f4f4f4;cursor:pointer;padding:0 6px}
+.pill{font-size:calc(12px * var(--hugm-text-scale, 1));border:1px solid #ccc;border-radius:12px;background:#f4f4f4;cursor:pointer;padding:0 6px}
 .pill.mine{background:#d8e8ff;border-color:#7aa7ff}
-.thread-summary{display:inline-block;margin-top:4px;padding:2px 8px;font-size:12px;color:#3a6df0;border:1px solid currentColor;border-radius:12px;text-decoration:none}
+.thread-summary{display:inline-block;margin-top:4px;padding:2px 8px;font-size:calc(12px * var(--hugm-text-scale, 1));color:#3a6df0;border:1px solid currentColor;border-radius:12px;text-decoration:none}
 .thread-summary:hover,.thread-summary:focus-visible{background:rgba(58,109,240,.12)}
 /* PER-MESSAGE ACTIONS — space RESERVED in every state, revealed by paint only.
  *
@@ -80,14 +80,14 @@
 .action-btn{
   display:inline-flex;align-items:center;justify-content:center;flex:none;
   width:28px;height:28px;padding:0;
-  font-size:14px;line-height:1;
-  color:t.$offwhite;background:rgba(t.$neon,0.10);
-  border:1px solid rgba(t.$neon,t.$opacity-border);border-radius:t.$radius-sm;cursor:pointer;
+  font-size:calc(14px * var(--hugm-text-scale, 1));line-height:1;
+  color:var(--hugm-text-strong, #e8e8e8);background:rgba(var(--hugm-accent-rgb, 255, 215, 0),0.10);
+  border:1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0),t.$opacity-border);border-radius:t.$radius-sm;cursor:pointer;
   transition:background-color t.$transition-base,border-color t.$transition-base,color t.$transition-base;
 }
 /* Colour-only hover/focus: never padding, border-WIDTH or font-size, so moving
  * between buttons cannot resize the toolbar either. */
-.action-btn:hover,.action-btn:focus-visible{background:rgba(t.$neon,0.22);border-color:rgba(t.$neon,0.5);color:t.$neon-bright}
+.action-btn:hover,.action-btn:focus-visible{background:rgba(var(--hugm-accent-rgb, 255, 215, 0),0.22);border-color:rgba(var(--hugm-accent-rgb, 255, 215, 0),0.5);color:var(--hugm-accent-bright, #ffe566)}
 .action-btn.danger:hover,.action-btn.danger:focus-visible{
   background:rgba(255,107,107,0.22);border-color:var(--hug-error, #ff6b6b);color:var(--hug-error, #ff6b6b);
 }
@@ -100,4 +100,4 @@
 }
 .event.redacted .text{display:none}
 .read-receipts{display:flex;justify-content:flex-end;gap:2px;margin-top:2px;flex-wrap:wrap}
-.receipt{width:16px;height:16px;border-radius:50%;background:#cfd8e6 center/cover no-repeat;border:1px solid #fff;box-shadow:0 0 0 1px #b7c2d2;font-size:9px;line-height:14px;text-align:center;color:#33465e;flex:none}
+.receipt{width:16px;height:16px;border-radius:50%;background:#cfd8e6 center/cover no-repeat;border:1px solid #fff;box-shadow:0 0 0 1px #b7c2d2;font-size:calc(9px * var(--hugm-text-scale, 1));line-height:14px;text-align:center;color:#33465e;flex:none}
