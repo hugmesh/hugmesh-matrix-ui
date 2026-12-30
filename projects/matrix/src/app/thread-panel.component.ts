@@ -6,6 +6,7 @@ import { ComposerComponent } from './composer.component';
 import { ChatThemeRootDirective } from './theme/chat-theme-root.directive';
 import { mountRoute } from './mount-route';
 import { displayLabel } from './display-label';
+import { LookRootDirective } from './look/look-root.directive';
 
 /**
  * Element Web ThreadView / ThreadPanel. Shows a thread root + its m.thread
@@ -17,7 +18,7 @@ import { displayLabel } from './display-label';
   standalone: true,
   imports: [CommonModule, RouterLink, ComposerComponent],
   // Chat-theme root: the embedded composer consumes the --hugm-chat-* vars.
-  hostDirectives: [ChatThemeRootDirective],
+  hostDirectives: [ChatThemeRootDirective, LookRootDirective],
   templateUrl: './thread-panel.component.html',
   styleUrl: './thread-panel.component.scss',
 })

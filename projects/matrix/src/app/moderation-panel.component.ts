@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { SessionService } from './session.service';
 import { RoleActionsComponent } from './role-actions.component';
 import { mountRoute } from './mount-route';
+import { LookRootDirective } from './look/look-root.directive';
 
 /**
  * Dedicated role-aware moderation page (route 'moderation'). A thin container
@@ -22,6 +23,8 @@ import { mountRoute } from './mount-route';
  */
 @Component({
   selector: 'hug-moderation-panel',
+  // Look root: the member's general look (theme, light/dark, text size...) applies here.
+  hostDirectives: [LookRootDirective],
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, RoleActionsComponent, MeshUserPickerComponent],
   templateUrl: './moderation-panel.component.html',

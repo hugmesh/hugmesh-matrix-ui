@@ -7,6 +7,7 @@ import { MatrixService, MatrixRoom, PendingInvite } from './matrix.service';
 import { SessionService } from './session.service';
 import { mountRoute } from './mount-route';
 import { displayLabel } from './display-label';
+import { LookRootDirective } from './look/look-root.directive';
 
 /**
  * Element Web LeftPanel / RoomList. Lists joined rooms grouped into Rooms vs
@@ -15,6 +16,8 @@ import { displayLabel } from './display-label';
  */
 @Component({
   selector: 'hug-room-list',
+  // Look root: the member's general look (theme, light/dark, text size...) applies here.
+  hostDirectives: [LookRootDirective],
   standalone: true,
   imports: [CommonModule, FormsModule, MeshUserPickerComponent],
   templateUrl: './room-list.component.html',

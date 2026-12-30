@@ -1,0 +1,25 @@
+@use '../../styles/tokens' as t;
+
+:host{display:block}
+.look{display:flex;flex-direction:column;gap:8px}
+.look h4{margin:0}
+.section-help,.field-help{margin:0;font-size:calc(12px * var(--hugm-text-scale, 1));color:var(--hug-text-muted, #a8acc4)}
+.look-group{border:1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);border-radius:t.$radius-sm;padding:6px 8px;margin:0;display:flex;flex-direction:column;gap:4px}
+.look-group legend{font-size:calc(13px * var(--hugm-text-scale, 1));padding:0 4px}
+.look-options{display:flex;flex-wrap:wrap;gap:6px}
+.look-option{
+  display:inline-flex;align-items:center;gap:6px;cursor:pointer;
+  font-size:calc(13px * var(--hugm-text-scale, 1));padding:4px 8px;border-radius:t.$radius-sm;
+  border:1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
+  background:rgba(var(--hugm-fill-rgb, 58, 58, 58), 0.15);
+  &.selected{border-color:var(--hugm-accent, #ffd700);background:rgba(var(--hugm-fill-rgb, 58, 58, 58), 0.35)}
+  &:focus-within{outline:2px solid var(--hugm-accent, #ffd700);outline-offset:2px}
+}
+.look-switches,.look-actions{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.look-switch{display:inline-flex;align-items:center;gap:6px;font-size:calc(13px * var(--hugm-text-scale, 1));cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+// Touch: every control reaches the 44px minimum on phones and coarse pointers.
+@media (max-width: t.$bp-md), (pointer: coarse) {
+  .look-option,.look-switch,.look-actions button{min-height:44px}
+}

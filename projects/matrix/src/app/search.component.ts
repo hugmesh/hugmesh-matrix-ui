@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatrixService, SearchResult, TimelineEvent } from './matrix.service';
 import { displayLabel } from './display-label';
 import { mountRoute } from './mount-route';
+import { LookRootDirective } from './look/look-root.directive';
 
 /**
  * Element Web RoomSearchView / search results panel. Full-text message search
@@ -14,6 +15,8 @@ import { mountRoute } from './mount-route';
  */
 @Component({
   selector: 'hug-search',
+  // Look root: the member's general look (theme, light/dark, text size...) applies here.
+  hostDirectives: [LookRootDirective],
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './search.component.html',

@@ -14,13 +14,13 @@
   margin: 0;
   padding: 10px 12px;
   border-bottom: 1px solid var(--hugm-chat-border, #eee);
-  font-size: 0.9rem;
+  font-size:calc(0.9rem * var(--hugm-text-scale, 1));
   line-height: 1.45;
 }
 
 .client-connect__title {
   margin: 0 0 4px;
-  font-size: 1rem;
+  font-size:calc(1rem * var(--hugm-text-scale, 1));
   font-weight: 700;
 }
 
@@ -63,6 +63,6 @@
   // The observed failure, verbatim. Monospace-ish emphasis so a user can read
   // a URL/status out of it accurately when reporting it to an operator.
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.82rem;
+  font-size:calc(0.82rem * var(--hugm-text-scale, 1));
   word-break: break-word;
 }

@@ -1,0 +1,188 @@
+// The member's general LOOK for the Matrix remote (hugmesh-generator#1582): the Mastodon
+// appearance panel's theme · accent · light/dark/auto · density · font (incl. dyslexia-friendly)
+// · text size · high contrast · reduced motion, ported to Matrix.
+//
+// LookService stamps `data-hugm-look-*` attributes (and the inline --hugm-text-scale) on the
+// remote's routed shell hosts only, never on <body>, so nothing leaks into the host shell or
+// a sibling remote. Every rule below is scoped by `[data-hugm-look]` and only REDEFINES CUSTOM
+// PROPERTIES (plus the root's own font and, in light mode, its surface), which inherit down
+// into every child component. The components read them through `var(--hugm-*, <today's
+// value>)`, so with the defaults (hug-neon, neon, dark, comfortable, system, medium) NOTHING
+// changes: hug-neon and dark emit no rule at all.
+//
+// These rules ship through LookStylesComponent (ViewEncapsulation.None), NOT styles.scss: the
+// host shell never loads a remote's global stylesheet (the bug hugmesh-mastodon-ui#47 fixed).
+//
+// Matrix's own chat look (presets, bubble colours and shape) is a separate, personal layer
+// (styles/_chat-themes.scss) and is not touched here.
+@use 'sass:map';
+@use '../../styles/tokens' as t;
+
+// theme -> the chrome accent: fills/borders (rgb triple), accent-coloured text, and the
+// cross-repo --hug-accent* tokens. The light value is a dark twin that holds >= 4.5:1 as text
+// on the light surfaces (look-rules.spec.ts measures every one).
+$themes: (
+  'pastel-rose': (accent: t.$pastel-rose, rgb: '255, 200, 221', light: #8a1f4d),
+  'pastel-sky':  (accent: t.$pastel-sky,  rgb: '189, 224, 254', light: #0b4f8a),
+  'pastel-mint': (accent: t.$pastel-mint, rgb: '202, 255, 191', light: #1d6b2a),
+  'mono':        (accent: t.$light,       rgb: '187, 187, 187', light: #333344),
+);
+// hug-neon's light twin (the dark default needs no rule).
+$neon-light: #6b5300;
+
+// accent -> the highlighted text (hover/active labels): --hugm-accent-bright + --hug-accent-soft.
+$accents: (
+  'neon':     (dark: t.$neon-bright,     light: #6b5300),
+  'rose':     (dark: t.$pastel-rose,     light: #8a1f4d),
+  'lavender': (dark: t.$pastel-lavender, light: #5b2aa0),
+  'sky':      (dark: t.$pastel-sky,      light: #0b4f8a),
+  'mint':     (dark: t.$pastel-mint,     light: #1d6b2a),
+  'peach':    (dark: t.$pastel-peach,    light: #7a3e00),
+);
+
+@mixin light-surface {
+  --hug-bg-0: #f4f4f8;
+  --hug-bg-1: #ffffff;
+  --hug-bg-2: #e9e9f2;
+  --hug-border: #d0d0e0;
+  --hug-text: #14141c;
+  --hug-text-muted: #44445a;
+  --hugm-text-strong: #14141c;
+  --hugm-text-soft: #33334a;
+  --hugm-text-faint: #55556a;
+  --hugm-text-dim: #55556a;
+  --hugm-divider: #d0d0e0;
+  --hugm-tint-rgb: 0, 0, 0;
+  --hugm-fill-rgb: 160, 160, 185;
+  --hugm-shade-rgb: 255, 255, 255;
+  --hugm-surface-rgb: 233, 233, 242;
+  --hugm-accent: #{$neon-light};
+  background: var(--hug-bg-0);
+  color: var(--hug-text);
+  color-scheme: light;
+}
+
+// Light-mode accent twins. Written as one block so `light` and `auto` share it.
+@mixin light-accents($mode-selector) {
+  @each $name, $m in $themes {
+    &#{$mode-selector}[data-hugm-look-theme='#{$name}'] {
+      --hugm-accent: #{map.get($m, light)};
+    }
+  }
+  @each $name, $m in $accents {
+    &#{$mode-selector}[data-hugm-look-accent='#{$name}'] {
+      --hugm-accent-bright: #{map.get($m, light)};
+      --hug-accent-soft: #{map.get($m, light)};
+    }
+  }
+}
+
+[data-hugm-look] {
+  // TEXT SIZE: the service sets --hugm-text-scale inline (0.9375 / 1 / 1.125 / 1.25); the
+  // components' font sizes are calc(<size> * var(--hugm-text-scale, 1)).
+  font-size: calc(1em * var(--hugm-text-scale, 1));
+
+  // ── THEME ─────────────────────────────────────────────────────────────
+  @each $name, $m in $themes {
+    &[data-hugm-look-theme='#{$name}'] {
+      --hugm-accent: #{map.get($m, accent)};
+      --hugm-accent-rgb: #{map.get($m, rgb)};
+      --hug-accent: #{map.get($m, accent)};
+      // whoever redefines --hug-accent redefines its -on twin: all four are pale, so black.
+      --hug-accent-on: #000000;
+    }
+  }
+
+  // ── ACCENT ────────────────────────────────────────────────────────────
+  @each $name, $m in $accents {
+    &[data-hugm-look-accent='#{$name}'] {
+      --hugm-accent-bright: #{map.get($m, dark)};
+      --hug-accent-soft: #{map.get($m, dark)};
+    }
+  }
+
+  // ── LIGHT / DARK / AUTO ───────────────────────────────────────────────
+  // 'dark' is today's look and emits nothing.
+  &[data-hugm-look-mode='light'] {
+    @include light-surface;
+  }
+  @include light-accents("[data-hugm-look-mode='light']");
+  @media (prefers-color-scheme: light) {
+    &[data-hugm-look-mode='auto'] {
+      @include light-surface;
+    }
+    @include light-accents("[data-hugm-look-mode='auto']");
+  }
+
+  // ── DENSITY ───────────────────────────────────────────────────────────
+  &[data-hugm-look-density='compact'] {
+    --hugm-row-pad: 1px;
+  }
+
+  // ── FONT ──────────────────────────────────────────────────────────────
+  &[data-hugm-look-font='serif'] {
+    font-family: Georgia, 'Times New Roman', serif;
+  }
+  &[data-hugm-look-font='mono'] {
+    font-family: t.$font-mono;
+  }
+  // Dyslexia-friendly: an installed OpenDyslexic first, then faces with open, distinct
+  // glyphs, plus a little spacing. No webfont download.
+  &[data-hugm-look-font='dyslexic'] {
+    font-family: 'OpenDyslexic', 'Comic Sans MS', 'Trebuchet MS', Verdana, sans-serif;
+    letter-spacing: 0.03em;
+    word-spacing: 0.08em;
+    line-height: 1.7;
+  }
+
+  // ── HIGH CONTRAST (declared after the mode, so it wins at equal specificity) ──
+  &[data-hugm-look-contrast='on'] {
+    --hug-text: #ffffff;
+    --hug-text-muted: #e8e8f0;
+    --hug-border: #ffffff;
+    --hugm-text-strong: #ffffff;
+    --hugm-text-soft: #ffffff;
+    --hugm-text-faint: #e8e8f0;
+    --hugm-text-dim: #e8e8f0;
+    --hugm-divider: #ffffff;
+  }
+  &[data-hugm-look-contrast='on'][data-hugm-look-mode='light'] {
+    --hug-text: #000000;
+    --hug-text-muted: #1c1c28;
+    --hug-border: #000000;
+    --hugm-text-strong: #000000;
+    --hugm-text-soft: #000000;
+    --hugm-text-faint: #1c1c28;
+    --hugm-text-dim: #1c1c28;
+    --hugm-divider: #000000;
+  }
+  @media (prefers-color-scheme: light) {
+    &[data-hugm-look-contrast='on'][data-hugm-look-mode='auto'] {
+      --hug-text: #000000;
+      --hug-text-muted: #1c1c28;
+      --hug-border: #000000;
+      --hugm-text-strong: #000000;
+      --hugm-text-soft: #000000;
+      --hugm-text-faint: #1c1c28;
+      --hugm-text-dim: #1c1c28;
+      --hugm-divider: #000000;
+    }
+  }
+
+  // ── REDUCED MOTION ────────────────────────────────────────────────────
+  &[data-hugm-look-motion='on'],
+  &[data-hugm-look-motion='on'] *,
+  &[data-hugm-look-motion='on'] *::before,
+  &[data-hugm-look-motion='on'] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+// A routed shell can also render INSIDE another (the chat shell embeds the room list and the
+// member list): the inner root must not scale the text a second time.
+[data-hugm-look] [data-hugm-look] {
+  font-size: 1em;
+}

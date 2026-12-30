@@ -6,7 +6,7 @@
   max-width: 720px;
   margin: 0 auto;
   padding: 16px;
-  color: t.$offwhite;
+  color: var(--hugm-text-strong, #e8e8e8);
 
   header {
     display: flex;
@@ -17,13 +17,13 @@
 
   h2 {
     margin: 0;
-    color: t.$neon;
+    color: var(--hugm-accent, #ffd700);
   }
 }
 
 .lede {
-  color: t.$light;
-  font-size: 14px;
+  color: var(--hugm-text-soft, #bbbbbb);
+  font-size:calc(14px * var(--hugm-text-scale, 1));
 }
 
 .target-row {
@@ -34,22 +34,22 @@
   margin: 12px 0;
 
   label {
-    font-size: 13px;
-    color: t.$light;
+    font-size:calc(13px * var(--hugm-text-scale, 1));
+    color: var(--hugm-text-soft, #bbbbbb);
   }
 
   input {
     flex: 1 1 160px;
     min-width: 0;
-    background: rgba(t.$black, 0.4);
-    color: t.$offwhite;
-    border: 1px solid rgba(t.$neon, t.$opacity-border);
+    background: rgba(var(--hugm-shade-rgb, 10, 10, 10), 0.4);
+    color: var(--hugm-text-strong, #e8e8e8);
+    border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
     border-radius: t.$radius-sm;
     padding: 6px 8px;
   }
 }
 
 .signed-out {
-  color: t.$muted;
+  color: var(--hugm-text-faint, #777777);
   font-style: italic;
 }

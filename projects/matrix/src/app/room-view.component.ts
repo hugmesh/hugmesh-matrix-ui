@@ -14,6 +14,7 @@ import { Chat3dStateService } from './chat3d/chat3d-state.service';
 import { mountRoute } from './mount-route';
 import { displayLabel } from './display-label';
 import { VIEW_RELOAD_EVENT } from './shell-events';
+import { LookRootDirective } from './look/look-root.directive';
 
 type ComposerMode = 'send' | 'reply' | 'edit' | 'thread';
 
@@ -29,7 +30,7 @@ type ComposerMode = 'send' | 'reply' | 'edit' | 'thread';
   imports: [CommonModule, RouterLink, TimelineComponent, ComposerComponent, HugCharacterPanelComponent],
   // Chat-theme root: covers the deep-linked rooms/:roomId route (when embedded
   // by the chat shell both hosts carry the same attributes — harmless).
-  hostDirectives: [ChatThemeRootDirective],
+  hostDirectives: [ChatThemeRootDirective, LookRootDirective],
   templateUrl: './room-view.component.html',
   styleUrl: './room-view.component.scss',
 })

@@ -4,8 +4,8 @@
 // the nearest theme root (theme/chat-theme.service.ts); the fallbacks are the
 // stock values so with NO theme set nothing changes visually.
 .composer {
-  border-top: 1px solid rgba(t.$neon, t.$opacity-border);
-  border-top-color: var(--hugm-chat-border, rgba(t.$neon, t.$opacity-border));
+  border-top: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
+  border-top-color: var(--hugm-chat-border, rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border));
   padding: var(--hugm-chat-composer-pad, 6px);
   background: var(--hugm-chat-surface, transparent);
   font-family: var(--hugm-chat-font-family, inherit);
@@ -39,7 +39,7 @@
 .banner {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size:calc(12px * var(--hugm-text-scale, 1));
   background: rgba(t.$pastel-sky, 0.12);
   padding: 2px 6px;
   border-radius: t.$radius-sm;
@@ -47,7 +47,7 @@
 }
 
 .status {
-  font-size: 11px;
+  font-size:calc(11px * var(--hugm-text-scale, 1));
   // --hug-text-muted, not $muted: #777 was 4.15:1 on the dark panel (WCAG 1.4.3).
   color: var(--hug-text-muted, #a8acc4);
   margin: 2px 0 0;
@@ -68,12 +68,12 @@
   // tap target: at least 24px (WCAG 2.5.8) and 44px on a narrow or touch screen, where these were 33x22px
   min-block-size: 24px;
   min-inline-size: 24px;
-  background: rgba(t.$mid, 0.3);
-  color: t.$light;
-  border: 1px solid rgba(t.$neon, t.$opacity-border);
+  background: rgba(var(--hugm-fill-rgb, 58, 58, 58), 0.3);
+  color: var(--hugm-text-soft, #bbbbbb);
+  border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
   border-radius: t.$radius-sm;
   cursor: pointer;
-  font-size: 12px;
+  font-size:calc(12px * var(--hugm-text-scale, 1));
   line-height: 1;
   padding: 4px 8px;
   transition: border-color t.$transition-base, color t.$transition-base, background t.$transition-base;
@@ -94,7 +94,7 @@
 
   &:hover:not(:disabled),
   &:focus-visible {
-    border-color: rgba(t.$neon, 0.5);
+    border-color: rgba(var(--hugm-accent-rgb, 255, 215, 0), 0.5);
   }
 
   // Hide the wordy label on narrow viewports; the aria-label keeps it accessible.
@@ -114,11 +114,11 @@
   // tap target: at least 24px (WCAG 2.5.8) and 44px on a narrow or touch screen, where these were 33x22px
   min-block-size: 24px;
   min-inline-size: 24px;
-  background: rgba(t.$mid, 0.3);
-  color: t.$light;
-  border: 1px solid rgba(t.$neon, t.$opacity-border);
+  background: rgba(var(--hugm-fill-rgb, 58, 58, 58), 0.3);
+  color: var(--hugm-text-soft, #bbbbbb);
+  border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
   border-radius: t.$radius-sm;
-  font-size: 12px;
+  font-size:calc(12px * var(--hugm-text-scale, 1));
   line-height: 1;
   padding: 4px 8px;
 
@@ -133,9 +133,9 @@
   // render it as an active/locked affordance (tinted, fuller opacity) so the
   // greyed-out "off" affordance is never mistaken for the enforced "on" state.
   &.is-locked {
-    background: rgba(t.$neon, 0.18);
-    border-color: rgba(t.$neon, 0.6);
-    color: t.$neon;
+    background: rgba(var(--hugm-accent-rgb, 255, 215, 0), 0.18);
+    border-color: rgba(var(--hugm-accent-rgb, 255, 215, 0), 0.6);
+    color: var(--hugm-accent, #ffd700);
 
     &[aria-disabled='true'] {
       opacity: 0.95;
@@ -164,7 +164,7 @@
   &.is-open,
   &:hover,
   &:focus-visible {
-    border-color: rgba(t.$neon, 0.5);
+    border-color: rgba(var(--hugm-accent-rgb, 255, 215, 0), 0.5);
   }
 }
 
@@ -177,7 +177,7 @@
 // Helptext wired by aria-describedby for the disabled/opt-out toggles.
 .field-help {
   margin: 4px 0 0;
-  font-size: 11px;
+  font-size:calc(11px * var(--hugm-text-scale, 1));
   // --hug-text-muted, not $muted: #777 was 4.15:1 on the dark panel (WCAG 1.4.3).
   color: var(--hug-text-muted, #a8acc4);
 }
@@ -189,8 +189,8 @@
   gap: 6px;
   margin-bottom: 6px;
   padding: 8px;
-  background: rgba(t.$surface, 0.6);
-  border: 1px solid rgba(t.$neon, t.$opacity-border);
+  background: rgba(var(--hugm-surface-rgb, 28, 28, 28), 0.6);
+  border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), t.$opacity-border);
   border-radius: t.$radius-sm;
 }
 
@@ -205,17 +205,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
-  color: t.$offwhite;
+  font-size:calc(13px * var(--hugm-text-scale, 1));
+  color: var(--hugm-text-strong, #e8e8e8);
 }
 
 .badge {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size:calc(11px * var(--hugm-text-scale, 1));
   border-radius: t.$radius-sm;
   padding: 2px 8px;
-  background: rgba(t.$mid, 0.5);
-  color: t.$light;
+  background: rgba(var(--hugm-fill-rgb, 58, 58, 58), 0.5);
+  color: var(--hugm-text-soft, #bbbbbb);
 
   &.is-applied {
     color: var(--hug-success);
@@ -241,7 +241,7 @@
 
 .att-progress {
   margin: 0;
-  font-size: 12px;
+  font-size:calc(12px * var(--hugm-text-scale, 1));
   color: t.$pastel-sky;
 }
 
@@ -252,27 +252,27 @@
   align-items: center;
 
   .primary {
-    background: rgba(t.$neon, 0.14);
-    color: t.$neon-bright;
-    border: 1px solid rgba(t.$neon, 0.4);
+    background: rgba(var(--hugm-accent-rgb, 255, 215, 0), 0.14);
+    color: var(--hugm-accent-bright, #ffe566);
+    border: 1px solid rgba(var(--hugm-accent-rgb, 255, 215, 0), 0.4);
     border-radius: t.$radius-sm;
     cursor: pointer;
     padding: 4px 10px;
-    font-size: 13px;
+    font-size:calc(13px * var(--hugm-text-scale, 1));
   }
 
   .link {
     background: none;
     border: none;
-    color: t.$light;
+    color: var(--hugm-text-soft, #bbbbbb);
     text-decoration: underline;
     cursor: pointer;
     padding: 4px 2px;
-    font-size: 12px;
+    font-size:calc(12px * var(--hugm-text-scale, 1));
 
     &:hover:not(:disabled),
     &:focus-visible {
-      color: t.$neon-bright;
+      color: var(--hugm-accent-bright, #ffe566);
     }
   }
 

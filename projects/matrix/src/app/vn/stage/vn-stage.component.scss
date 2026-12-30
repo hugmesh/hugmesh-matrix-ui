@@ -135,7 +135,7 @@
   margin-top: 0.25rem;
   padding: 0.15rem 0.9rem;
   font-family: t.$font-sans;
-  font-size: 0.85rem;
+  font-size:calc(0.85rem * var(--hugm-text-scale, 1));
   font-weight: bold;
   color: var(--hug-text);
   white-space: nowrap;
@@ -146,7 +146,7 @@
   // Phone-width stages: tighter plates so 2–4 sprites' plates don't collide.
   @media (max-width: t.$bp-sm) {
     max-width: 7rem;
-    font-size: 0.7rem;
+    font-size:calc(0.7rem * var(--hugm-text-scale, 1));
     padding: 0.1rem 0.5rem;
   }
 }

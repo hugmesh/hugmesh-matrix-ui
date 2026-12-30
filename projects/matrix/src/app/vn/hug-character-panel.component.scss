@@ -1,4 +1,4 @@
-.character-panel{display:flex;align-items:flex-end;justify-content:center;flex:none;width:176px;padding:8px;border-left:1px solid #eee}
+.character-panel{display:flex;align-items:flex-end;justify-content:center;flex:none;width:176px;padding:8px;border-left:1px solid var(--hugm-divider, #eee)}
 // The stage is the positioning context: the moving face is laid over the portrait
 // and fitted the same way (contain), so it lands on the character's own face.
 .character-stage{position:relative;width:160px;height:160px;transform-origin:50% 100%;animation:breathe 3.2s ease-in-out infinite}

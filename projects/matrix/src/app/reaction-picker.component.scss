@@ -10,7 +10,7 @@
 }
 
 .reaction-picker .emoji-btn {
-  font-size: 18px;
+  font-size:calc(18px * var(--hugm-text-scale, 1));
   border: none;
   background: none;
   cursor: pointer;
