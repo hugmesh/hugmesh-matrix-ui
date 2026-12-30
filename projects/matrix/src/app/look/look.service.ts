@@ -1,6 +1,7 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { ComponentRef, EnvironmentInjector, Injectable, createComponent, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { LookStylesComponent } from './look-styles.component';
 
 /** Same-origin by default; mirrors UserBffService's __HUG_BFF_URL__ override hook. */
 const BFF: string = (globalThis as any).__HUG_BFF_URL__ ?? '';
@@ -122,7 +123,10 @@ export interface LookChange {
 export class LookService {
   /** Optional so a component test without HTTP still renders: no client = no sync. */
   private readonly http = inject(HttpClient, { optional: true });
+  private readonly environment = inject(EnvironmentInjector);
   private readonly roots = new Set<HTMLElement>();
+  /** Kept for the service's lifetime: creating it puts the look rules in the document. */
+  private styles?: ComponentRef<LookStylesComponent>;
   private customised = false;
   private current: LookPreferences = this.resolveInitial();
   private synced = false;
@@ -144,6 +148,7 @@ export class LookService {
   /** Register a routed shell host. The current look applies at once; the first
    *  registration also starts the server sync (never blocking first paint). */
   registerRoot(el: HTMLElement): void {
+    this.ensureStyles();
     this.roots.add(el);
     this.applyTo(el);
     if (!this.synced && this.http) {
@@ -216,6 +221,14 @@ export class LookService {
   }
 
   // ── internals ────────────────────────────────────────────────────────────
+
+  /** Put the look rules in the document once. A detached LookStylesComponent is enough: its
+   *  no-encapsulation styles are added to <head> when it is created, and it is never
+   *  destroyed, so the rules stay while any Matrix screen can use them. */
+  private ensureStyles(): void {
+    if (this.styles || typeof document === 'undefined') return;
+    this.styles = createComponent(LookStylesComponent, { environmentInjector: this.environment });
+  }
 
   private async syncFromServer(): Promise<void> {
     await this.loadUserPrefs();

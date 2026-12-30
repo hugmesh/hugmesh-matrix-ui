@@ -5,8 +5,8 @@ import { Component, ViewEncapsulation } from '@angular/core';
  *
  * The host shell loads this remote's remoteEntry.json and exposed routes, never its global
  * styles.css, so rules that live there never reach an embedded member (the bug that
- * hugmesh-mastodon-ui#47 fixed for Mastodon). LookRootDirective renders one of these beside
- * each routed shell host, which puts the rules in the document. ViewEncapsulation.None is
+ * hugmesh-mastodon-ui#47 fixed for Mastodon). LookService creates one of these, once, for
+ * the routed shells, which puts the rules in the document. ViewEncapsulation.None is
  * deliberate: the rules are scoped by their own `[data-hugm-look]` selector and must reach
  * every child component. The host takes no part in layout.
  */
