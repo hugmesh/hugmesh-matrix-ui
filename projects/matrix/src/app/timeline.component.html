@@ -49,7 +49,7 @@
           <span *ngIf="row.event.redacted" class="redacted-marker" data-testid="redacted-marker">(message deleted)</span>
           <!-- A sticker's body is its accessible name (the img alt below) — no
                duplicate text row is rendered for it. -->
-          <span *ngIf="!row.event.redacted && !isSticker(row.event)" class="text">{{ displayBody(row.event) }}</span>
+          <span *ngIf="!row.event.redacted && !isSticker(row.event) && !(isFile(row.event) && !caption(row.event))" class="text">{{ displayBody(row.event) }}</span>
           <span *ngIf="row.event.edited && !row.event.redacted" class="edited-marker" data-testid="edited-marker">(edited)</span>
 
           <!-- MSC2545 m.sticker: the content.url mxc rendered as an image, with
@@ -61,13 +61,22 @@
           <img *ngIf="row.event.msgtype === 'm.image' && imageUrls[row.event.eventId] as src" class="media" [src]="src"
                [alt]="(row.event.body || 'Image') + ' from ' + senderAriaName(row.event)" />
 
-          <a *ngIf="row.event.msgtype === 'm.file' && fileUrls[row.event.eventId] as fsrc"
-             class="file" [href]="fsrc" target="_blank" rel="noopener"
-             [attr.aria-label]="'Download file ' + row.event.body">{{ row.event.body }}</a>
+          <!-- Shown at once; the bytes are fetched when asked for. Always saved, never opened in a tab: a web page
+               someone sent would run as this site. -->
+          <span *ngIf="isFile(row.event) && !row.event.redacted" class="file" [attr.data-testid]="'file-' + row.event.eventId">
+            <span aria-hidden="true">📎</span> <span class="file-name">{{ fileName(row.event) }}</span>
+            <span *ngIf="fileSize(row.event) as size">({{ size }})</span>
+            <button type="button" [disabled]="downloading()[row.event.eventId] === 'busy'" (click)="download(row.event)"
+                    [attr.aria-label]="'Download ' + fileName(row.event)">{{ downloading()[row.event.eventId] === 'busy' ? 'Downloading…' : 'Download' }}</button>
+            <span *ngIf="downloading()[row.event.eventId] === 'failed'" role="alert">Could not be downloaded. Try again.</span>
+          </span>
 
           <video *ngIf="row.event.msgtype === 'm.video' && fileUrls[row.event.eventId] as vsrc" class="media" [src]="vsrc"
                  controls preload="metadata"
                  [attr.aria-label]="(row.event.body || 'Video') + ' from ' + senderAriaName(row.event)"></video>
+
+          <audio *ngIf="row.event.msgtype === 'm.audio' && fileUrls[row.event.eventId] as asrc" [src]="asrc" controls
+                 [attr.aria-label]="(row.event.body || 'Sound') + ' from ' + senderAriaName(row.event)"></audio>
 
           <a *ngIf="row.threadReplies > 0"
              [routerLink]="['rooms', roomId, 'thread', row.event.eventId]" [relativeTo]="mount"

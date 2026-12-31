@@ -5,6 +5,8 @@ import { EXPRESSIONS, Expression } from './expression';
 /** The MSC2545 account-data type B1 #89 registers an active VN sticker pack at. */
 export const USER_EMOTES_TYPE = 'im.ponies.user_emotes';
 
+export const MADE_STICKER = 'net.hugmesh.sticker';
+
 /** One image entry in an MSC2545 `im.ponies.user_emotes` pack. */
 export interface PackImage {
   /** The sticker mxc:// URL (required — entries without a url are dropped). */
@@ -15,6 +17,8 @@ export interface PackImage {
   usage?: string[];
   /** Size and type of the picture, when the pack says so. */
   info?: { w?: number; h?: number; mimetype?: string };
+  /** The sticker of the character makers this picture came from. */
+  [MADE_STICKER]?: string;
 }
 
 /** Pack-level metadata (MSC2545 `pack` object). */
@@ -195,11 +199,13 @@ export class CharacterPackService {
       const body = (value as Record<string, unknown>)['body'];
       const usage = (value as Record<string, unknown>)['usage'];
       const info = (value as Record<string, unknown>)['info'];
+      const made = (value as Record<string, unknown>)[MADE_STICKER];
       images[shortcode] = {
         url,
         body: typeof body === 'string' ? body : undefined,
         usage: Array.isArray(usage) ? usage.filter((u): u is string => typeof u === 'string') : undefined,
         ...(info && typeof info === 'object' ? { info: info as PackImage['info'] } : {}),
+        ...(typeof made === 'string' ? { [MADE_STICKER]: made } : {}),
       };
     }
     if (Object.keys(images).length === 0) {

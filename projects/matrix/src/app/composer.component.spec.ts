@@ -496,6 +496,16 @@ describe('ComposerComponent', () => {
     });
   });
 
+  it('names what is about to be sent on the button', async () => {
+    const said: string[] = [];
+    for (const type of ['image/png', 'image/gif', 'video/mp4', 'audio/ogg', 'application/pdf', '']) {
+      component.pending.set({ file: new File(['x'], 'x', { type }), mxcUri: 'mxc://x/y', isImage: false, dims: {}, cloak: 'skipped', cloaked: false });
+      fixture.detectChanges(); await fixture.whenStable();
+      said.push(fixture.nativeElement.querySelector('[data-testid="btn-send-attachment"]').textContent.trim());
+    }
+    expect(said).toEqual(['Send picture', 'Send GIF', 'Send video', 'Send sound', 'Send PDF', 'Send file']);
+  });
+
   describe('naming people with "@"', () => {
     const box = () => fixture.nativeElement.querySelector('[data-testid="matrix-input"]') as HTMLInputElement;
     const names = () => [...fixture.nativeElement.querySelectorAll('[data-testid="composer-people"] li')].map((l: any) => l.textContent);
