@@ -19,7 +19,7 @@ const PACK: UserEmotesPack = {
 class MatrixStub {
   me: string | null = MY_ID;
   whoami = jasmine.createSpy('whoami').and.callFake(() => Promise.resolve(this.me));
-  fetchStickerObjectUrl = jasmine.createSpy('fetchStickerObjectUrl')
+  fetchMediaObjectUrl = jasmine.createSpy('fetchMediaObjectUrl')
     .and.callFake((mxc: string) => Promise.resolve(`blob:${mxc}`));
   sendEvent = jasmine.createSpy('sendEvent').and.resolveTo('$sticker-event');
   uploadMedia = jasmine.createSpy('uploadMedia').and.resolveTo({ mxcUri: 'mxc://snap/new', contentUri: 'mxc://snap/new' });
@@ -87,8 +87,8 @@ describe('HugStickerPickerComponent', () => {
     await settle();
     const imgs = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLImageElement>('img.sticker-img');
     expect(imgs.length).toBe(2);
-    expect(matrix.fetchStickerObjectUrl).toHaveBeenCalledWith('mxc://snap/neu');
-    expect(matrix.fetchStickerObjectUrl).toHaveBeenCalledWith('mxc://snap/hap');
+    expect(matrix.fetchMediaObjectUrl).toHaveBeenCalledWith('mxc://snap/neu', jasmine.anything());
+    expect(matrix.fetchMediaObjectUrl).toHaveBeenCalledWith('mxc://snap/hap', jasmine.anything());
     // The XSS boundary: rendered via <img src>, never innerHTML.
     expect(fixture.nativeElement.querySelector('[data-testid="sticker-picker"]').innerHTML)
       .not.toContain('<svg');
