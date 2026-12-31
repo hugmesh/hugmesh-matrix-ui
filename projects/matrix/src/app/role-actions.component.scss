@@ -32,6 +32,7 @@
 .role-actions-menu {
   @include m.card-surface;
   position: absolute;
+  box-sizing: border-box;
   z-index: t.$z-overlay;
   top: calc(100% + 4px);
   right: 0;

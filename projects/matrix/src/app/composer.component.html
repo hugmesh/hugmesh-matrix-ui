@@ -139,5 +139,8 @@
      [class.is-locked]="domainLocked()"
      [attr.role]="domainLocked() ? 'status' : null"
      [attr.aria-live]="domainLocked() ? 'polite' : null">{{ localOnlyHelp }}</p>
+  @if (extras.on('letterCount') && draft.length) {
+    <p class="field-help" data-testid="composer-count">{{ draft.length }} characters@if (draft.length > 2000) {<span>. Discord allows 2000 in one message</span>}</p>
+  }
   <p *ngIf="status()" class="status" role="status" aria-live="polite" data-testid="composer-status">{{ status() }}</p>
 </div>

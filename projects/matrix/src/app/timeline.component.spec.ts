@@ -1,3 +1,5 @@
+import { ExtrasService } from './extras/extras.service';
+import { expectReadableOnDarkPanels } from './dark-panel-contrast.spec-util';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TimelineComponent } from './timeline.component';
@@ -606,6 +608,35 @@ describe('TimelineComponent', () => {
       expect(fixture.nativeElement.querySelector('.text').textContent).toContain('read this');
       box().querySelector('button')!.click(); await fixture.whenStable(); fixture.detectChanges();
       expect(box().textContent).toContain('Could not be downloaded');
+    });
+  });
+
+  describe('extras', () => {
+    const extras = (): ExtrasService => TestBed.inject(ExtrasService);
+    const at = (id: string): HTMLElement | null => fixture.nativeElement.querySelector(`[data-testid="${id}"]`);
+    afterEach(() => localStorage.removeItem('hug.matrix.extras.v1'));
+
+    it('hides a picture until it is asked for, one at a time', async () => {
+      extras().all.update((a) => ({ ...a, hidePictures: true }));
+      await withEvents(['$a', '$b'].map((eventId) => msg({ eventId, msgtype: 'm.image', body: 'cat.png', content: { msgtype: 'm.image', url: 'mxc://m/cat' } })));
+      expect(fixture.nativeElement.querySelectorAll('img.media').length).toBe(0);
+      at('show-media-$a')!.click();
+      fixture.detectChanges();
+      expect(at('event-$a')!.querySelector('img.media')).toBeTruthy();
+      expect(at('show-media-$a')).toBeNull();
+      expect(at('show-media-$b')).toBeTruthy();
+    });
+
+    it('shows times and name colours only when switched on, and the colours are readable', async () => {
+      await withEvents([msg()]);
+      expect(fixture.nativeElement.querySelector('.sent-at, .hued')).toBeNull();
+      extras().all.update((a) => ({ ...a, messageTimes: true, nameColors: true }));
+      for (const hue of [0, 60, 120, 180, 240, 300]) {
+        fixture.detectChanges();
+        (fixture.nativeElement.querySelector('.sender.hued') as HTMLElement).style.setProperty('--hue', String(hue));
+        expectReadableOnDarkPanels(fixture.nativeElement, '.sender');
+      }
+      expect(fixture.nativeElement.querySelector('.sent-at').textContent).toMatch(/\d/);
     });
   });
 });

@@ -35,7 +35,10 @@
              (var --hugm-chat-bubble-mine); with no theme set both fills are
              transparent so the class is visually inert. -->
         <div class="bubble" [class.mine]="isMine(row.event)">
-          <span class="sender" data-testid="event-sender">{{ senderName(row.event) }}</span>
+          <span class="sender" data-testid="event-sender" [class.hued]="extras.on('nameColors')"
+                [style.--hue]="extras.on('nameColors') ? hue(row.event.sender) : null">{{ senderName(row.event) }}
+            @if (extras.on('messageTimes')) {<time class="sent-at" [attr.datetime]="row.event.originServerTs | date: 'yyyy-MM-ddTHH:mm:ssZZZZZ'">{{ row.event.originServerTs | date: 'shortTime' }}</time>}
+          </span>
           <!-- "via LoRa mesh" provenance chip: rendered for @mesh-* senders and
                for events carrying a valid com.hugmesh.mesh fragment. The
                title carries RSSI/SNR when present + the node-ids-are-not-
@@ -58,7 +61,12 @@
                class="media sticker" [attr.data-testid]="'sticker-' + row.event.eventId"
                [src]="ssrc" [alt]="stickerAlt(row.event)" />
 
-          <img *ngIf="row.event.msgtype === 'm.image' && imageUrls[row.event.eventId] as src" class="media" [src]="src"
+          @if (pictureHidden(row.event)) {
+            <button type="button" class="show-media" [attr.data-testid]="'show-media-' + row.event.eventId" (click)="showPicture(row.event)">
+              {{ row.event.msgtype === 'm.video' ? 'Show video' : 'Show picture' }}<span class="sr"> from {{ senderAriaName(row.event) }}</span>
+            </button>
+          }
+          <img *ngIf="row.event.msgtype === 'm.image' && !pictureHidden(row.event) && imageUrls[row.event.eventId] as src" class="media" [src]="src"
                [alt]="(row.event.body || 'Image') + ' from ' + senderAriaName(row.event)" />
 
           <!-- Shown at once; the bytes are fetched when asked for. Always saved, never opened in a tab: a web page
@@ -71,7 +79,7 @@
             <span *ngIf="downloading()[row.event.eventId] === 'failed'" role="alert">Could not be downloaded. Try again.</span>
           </span>
 
-          <video *ngIf="row.event.msgtype === 'm.video' && fileUrls[row.event.eventId] as vsrc" class="media" [src]="vsrc"
+          <video *ngIf="row.event.msgtype === 'm.video' && !pictureHidden(row.event) && fileUrls[row.event.eventId] as vsrc" class="media" [src]="vsrc"
                  controls preload="metadata"
                  [attr.aria-label]="(row.event.body || 'Video') + ' from ' + senderAriaName(row.event)"></video>
 

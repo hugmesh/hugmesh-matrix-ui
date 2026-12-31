@@ -1,0 +1,30 @@
+<section class="extras" data-testid="extras-panel" aria-labelledby="extras-heading">
+  <h4 id="extras-heading">Extras</h4>
+  <p class="help">Small additions to the chat, each for you alone. Saved to your account, and they work at once.</p>
+  @for (g of groups; track g.name) {
+    <fieldset>
+      <legend>{{ g.name }}</legend>
+      @for (e of g.items; track e.id) {
+        <label>
+          <input type="checkbox" [checked]="extras.on(e.id)" [attr.data-testid]="'extra-' + e.id"
+                 [attr.aria-describedby]="e.help ? 'extra-help-' + e.id : null"
+                 (change)="extras.set(e.id, $any($event.target).checked)" />
+          <span>{{ e.label }}</span>
+        </label>
+        @if (e.help) { <p class="help" [id]="'extra-help-' + e.id">{{ e.help }}</p> }
+      }
+    </fieldset>
+  }
+  @if (extras.showLink() !== null) {
+    <fieldset>
+      <legend>My Discord account</legend>
+      <label>
+        <input type="checkbox" [checked]="extras.showLink()" data-testid="extra-show-link" aria-describedby="extra-help-link"
+               (change)="extras.setShowLink($any($event.target).checked)" />
+        <span>Let people in my chat rooms see which Discord account is mine</span>
+      </label>
+      <p class="help" id="extra-help-link">For a Discord account you connected as a way to sign in. Moderators can always see it.</p>
+    </fieldset>
+  }
+  <p role="alert" class="problem">{{ extras.error() }}</p>
+</section>

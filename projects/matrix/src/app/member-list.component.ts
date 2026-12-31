@@ -1,5 +1,5 @@
 import { MeshUserPickerComponent } from './mesh-user-picker.component';
-import { Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges, inject, signal } from '@angular/core';
+import { Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -11,13 +11,20 @@ import { accessibleName } from './accessible-name';
 import { displayLabel } from './display-label';
 import { mountRoute } from './mount-route';
 import { LookRootDirective } from './look/look-root.directive';
+import { SessionService } from './session.service';
+import { DiscordPeopleService, DiscordPerson, DiscordRoom, Row, rowsOf } from './discord-people';
+import { ExtrasService } from './extras/extras.service';
+
+/** How often who is online on Discord is asked again while the list is on screen. */
+const REFRESH_MS = 60_000;
+const PRESENCE: Record<string, string> = { online: 'online', idle: 'away', unavailable: 'away', dnd: 'do not disturb', offline: 'offline' };
+const DEVICE: Record<string, string> = { desktop: 'a computer', mobile: 'a phone', web: 'the web' };
+const DOING: Record<string, string> = { playing: 'Playing ', listening: 'Listening to ', watching: 'Watching ', streaming: 'Streaming ', competing: 'Competing in ' };
 
 /**
- * Element Web MemberList / right panel. Joined members with avatar + display
- * name, a power-level label (Admin 100 / Moderator 50 / Default), a presence dot,
- * and invite + kick moderation controls. Each member row also carries the
- * role-responsive {@link RoleActionsComponent} (self-block/recommend for every
- * user, mod/admin tools for elevated roles) targeting that member's user id.
+ * Who is in the room: one line per person, and everything that can be done or known about somebody in the part that
+ * opens under their line, where it has the full width. In a room connected to a Discord channel it also shows who
+ * reads along there without having written yet, and what Discord tells the bot about each person.
  */
 @Component({
   selector: 'hug-member-list',
@@ -56,10 +63,40 @@ export class MemberListComponent implements OnInit, OnDestroy, OnChanges {
   readonly accessDeniedCopy = MATRIX_ACCESS_DENIED_COPY;
   inviteUser = '';
 
+  private readonly discordPeople = inject(DiscordPeopleService);
+  readonly session = inject(SessionService);
+  /** The moderation part asks the server for its queue, so it is made only when it is opened. */
+  readonly safetyOpen = signal(false);
+  readonly extras = inject(ExtrasService);
+  readonly discord = signal<DiscordRoom | null>(null);
+  readonly query = signal('');
+  readonly opened = signal<string | null>(null);
+  readonly rows = computed(() => rowsOf(this.members(), this.discord()));
+  readonly shown = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    const hit = (r: Row): boolean => !q || [this.nameOf(r), r.member?.userId, r.discord?.name, r.discord?.username, r.discord?.account?.username]
+      .some((t) => t?.toLowerCase().includes(q));
+    const { here, reading } = this.rows();
+    return { here: here.filter(hit), reading: reading.filter(hit) };
+  });
+  /** Whether Kick is worth offering; the homeserver has the last word. */
+  readonly mayKick = computed(() => this.session.isMod() || (this.members().find((m) => m.userId === this.me())?.powerLevel ?? 0) >= 50);
+  readonly onlineText = computed(() => {
+    const d = this.discord();
+    if (!d?.presence || !this.extras.on('onlineCount')) return '';
+    return `${d.people.filter((p) => p.status !== 'offline').length} of ${d.people.length} online there`;
+  });
+  private timer?: ReturnType<typeof setInterval>;
+
   private sub?: { unsubscribe(): void };
 
   ngOnInit(): void {
     void this.matrix.whoami().then((id) => this.me.set(id));
+    void this.extras.load();
+    this.timer = setInterval(() => {
+      const rid = this.roomId();
+      if (rid && this.discord() && !document.hidden) void this.loadDiscord(rid);
+    }, REFRESH_MS);
     this.sub = this.route.paramMap.subscribe(async (pm) => {
       // The embedded id wins: when the shell drives this pane the URL still points at
       // the ROOM, not at its members, so the param is absent and reading it first would
@@ -91,12 +128,25 @@ export class MemberListComponent implements OnInit, OnDestroy, OnChanges {
 
   ngOnDestroy(): void {
     this.sub?.unsubscribe();
+    clearInterval(this.timer);
     if (typeof window !== 'undefined') {
       window.removeEventListener(MATRIX_ROOM_JOINED_EVENT, this.onRoomJoined);
     }
   }
 
+  /** Discord is an addition: the list of members never waits for it or fails with it. */
+  private async loadDiscord(rid: string): Promise<void> {
+    const found = await this.discordPeople.room(rid);
+    if (this.roomId() === rid) this.discord.set(found);
+  }
+
   private async reload(rid: string): Promise<void> {
+    if (this.loadedRoom !== rid) {
+      this.loadedRoom = rid;
+      this.discord.set(null);
+      this.opened.set(null);
+      this.query.set('');
+    }
     let members: RoomMember[];
     try {
       members = await this.matrix.joinedMembers(rid);
@@ -111,7 +161,50 @@ export class MemberListComponent implements OnInit, OnDestroy, OnChanges {
     // STALE-ROOM GUARD: the shell may have switched rooms while this was in flight.
     if (this.roomId() !== rid) return;
     this.access.set('ok');
-    this.members.set(members.sort((a, b) => b.powerLevel - a.powerLevel));
+    this.members.set(members.sort((a, b) => b.powerLevel - a.powerLevel || this.label(a).localeCompare(this.label(b))));
+    void this.loadDiscord(rid);
+  }
+  private loadedRoom: string | null = null;
+
+  toggle(key: string): void {
+    this.safetyOpen.set(false);
+    this.opened.update((k) => (k === key ? null : key));
+  }
+
+  nameOf(r: Row): string {
+    return r.member ? this.label(r.member) : r.discord!.name;
+  }
+
+  initial(r: Row): string {
+    return [...this.nameOf(r).replace(/^[^\p{L}\p{N}]+/u, '')][0]?.toUpperCase() ?? '?';
+  }
+
+  /** What is known about being online; nothing is shown when nothing is known. */
+  presenceOf(r: Row): string | undefined {
+    return r.discord?.status ?? r.member?.presence;
+  }
+
+  presenceText(p: string): string {
+    return PRESENCE[p] ?? p;
+  }
+
+  deviceText(d: DiscordPerson): string {
+    return this.extras.on('deviceIcons') ? (d.devices ?? []).map((x) => DEVICE[x] ?? x).join(' and ') : '';
+  }
+
+  activityText(a: { kind: string; text: string }): string {
+    return (DOING[a.kind] ?? '') + a.text;
+  }
+
+  secondLine(r: Row): string {
+    const d = r.discord;
+    const parts: string[] = [];
+    if (d?.account && r.member && !r.member.userId.startsWith('@discord_')) parts.push(`${d.name} on Discord`);
+    else if (d?.account) parts.push(`${d.account.username} on the mesh`);
+    if (this.extras.on('usernames') && (d || r.member)) parts.push(d ? d.username : r.member!.userId);
+    if (d && this.deviceText(d)) parts.push(`on ${this.deviceText(d)}`);
+    if (d?.roles.length && this.extras.on('discordRoles')) parts.push(d.roles.map((x) => x.name).join(', '));
+    return parts.join(' · ');
   }
 
   bg(m: RoomMember): string {

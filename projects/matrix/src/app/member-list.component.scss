@@ -1,19 +1,49 @@
-// border-box + max-width: inside the shell's members pane (clamp(200px,18vw,320px))
-// a fixed 300px + padding overflowed the pane and clipped the right edge ("← Back").
-.member-list{padding:8px;width:300px;max-width:100%;box-sizing:border-box}
-header{display:flex;justify-content:space-between;align-items:center}
-.invite-row{display:flex;gap:4px;margin:6px 0}
-.invite-row input{flex:1;min-width:0}
-.invite-row hug-mesh-user-picker{flex:1;min-width:0}
-.status{font-size:calc(12px * var(--hugm-text-scale, 1));color:var(--hug-text-muted, #a8acc4)} // = t.$text-muted (styles/_tokens.scss)
+@use '../styles/tokens' as t;
+
+// As wide as the place it is in: the pane beside the chat, or the page of its own.
+.member-list{padding:8px 12px;max-width:44rem;box-sizing:border-box}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h3{margin:0}
+h4{margin:16px 0 4px;font-size:calc(14px * var(--hugm-text-scale, 1))}
+.note,.status,.field-help{margin:6px 0;font-size:calc(12px * var(--hugm-text-scale, 1));color:var(--hug-text-muted, #a8acc4)}
+.find{display:block;margin:8px 0;font-size:calc(12px * var(--hugm-text-scale, 1))}
+.find input{display:block;width:100%;box-sizing:border-box;min-height:32px;margin-top:2px;font:inherit}
+.invite{margin:8px 0}
+.invite summary{cursor:pointer;min-height:24px}
+.invite-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.invite-row hug-mesh-user-picker{flex:1 1 180px;min-width:0}
 ul{list-style:none;margin:0;padding:0}
-.member{display:flex;align-items:center;gap:8px;padding:var(--hugm-row-pad, 4px) 0}
-.avatar{width:24px;height:24px;border-radius:50%;background:#ddd center/cover no-repeat;flex:none}
-.name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.power{font-size:calc(11px * var(--hugm-text-scale, 1));color:#555;background:#eee;border-radius:8px;padding:0 6px}
-.dot{width:8px;height:8px;border-radius:50%;background:#bbb}
-.dot.online{background:#3ba55d}.dot.unavailable{background:#faa61a}
-.kick{font-size:calc(11px * var(--hugm-text-scale, 1))}
+.member{border-top:1px solid var(--hugm-divider, rgba(255,255,255,.12))}
+
+.person{
+  display:flex;align-items:center;gap:10px;width:100%;min-height:44px;box-sizing:border-box;
+  padding:var(--hugm-row-pad, 4px) 4px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;
+}
+.person:hover,.person[aria-expanded='true']{background:rgba(var(--hugm-fill-rgb, 58, 58, 58), .35)}
+.person:focus-visible{outline:2px solid var(--hugm-accent, #ffd700);outline-offset:-2px}
+.avatar{width:32px;height:32px;border-radius:50%;background:#3b4257 center/cover no-repeat;color:#fff;flex:none;display:flex;align-items:center;justify-content:center;font-size:14px}
+// On the corner of the picture. The ring keeps it apart from any picture.
+.dot{width:10px;height:10px;border-radius:50%;background:#8a8fa3;flex:none;align-self:flex-end;margin:0 -2px 4px -20px;box-shadow:0 0 0 2px var(--hug-bg-1, #12121e)}
+.dot.online{background:#3ba55d}
+.dot.unavailable,.dot.idle{background:#faa61a}
+.dot.dnd{background:#ed4245}
+.who{flex:1;min-width:0;display:flex;flex-direction:column}
+.name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.more{font-size:calc(12px * var(--hugm-text-scale, 1));color:var(--hug-text-muted, #a8acc4);overflow-wrap:anywhere}
+.power{font-size:calc(11px * var(--hugm-text-scale, 1));color:#333;background:#eee;border-radius:8px;padding:0 6px;flex:none}
+
+.card{padding:4px 4px 12px}
+.safety{margin-top:8px}
+.safety summary{cursor:pointer;min-height:24px}
+dl{margin:0 0 8px;display:grid;gap:4px}
+dl > div{display:grid;grid-template-columns:minmax(6rem, 8rem) 1fr;gap:8px}
+dt{font-size:calc(12px * var(--hugm-text-scale, 1));color:var(--hug-text-muted, #a8acc4)}
+dd{margin:0;overflow-wrap:anywhere}
+.roles{display:flex;flex-wrap:wrap;gap:4px 10px}
+.role{display:inline-flex;align-items:center;gap:4px}
+.swatch{width:10px;height:10px;border-radius:50%;border:1px solid currentColor;flex:none}
+.kick{min-height:32px;padding:0 12px}
+@media (max-width: t.$bp-md), (pointer: coarse) { .kick,summary,.invite-row button{min-height:44px} }
 
 // Refused-roster notices: colours INHERIT the host theme (contrast follows the
 // page); border + bold first line mark the notice without relying on colour.

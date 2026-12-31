@@ -44,6 +44,7 @@ When(
     await expect(page.getByTestId('member-list')).toBeVisible({ timeout: 15_000 });
     // The Kick button renders for every member (no client-side power gate) — the
     // homeserver is the authority, so the click is what the server must reject.
+    await page.getByTestId(`member-open-${targetId}`).click();
     const kickBtn = page.getByTestId(`btn-kick-${targetId}`);
     await expect(kickBtn, `expected a Kick control for ${targetName} (${targetId})`).toBeVisible({ timeout: 15_000 });
     await kickBtn.click();
