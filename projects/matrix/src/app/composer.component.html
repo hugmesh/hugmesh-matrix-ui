@@ -52,25 +52,14 @@
     </div>
   </div>
 
-  <ul id="composer-people" class="people" role="listbox" aria-label="People in this room"
-      data-testid="composer-people" [hidden]="!people().length">
-    <li *ngFor="let p of people(); let i = index" role="option" [id]="'composer-person-' + i"
-        [attr.aria-selected]="i === activePerson()" [class.is-active]="i === activePerson()"
-        (mousedown)="$event.preventDefault()" (click)="name(p)">{{ p.name }}</li>
-  </ul>
-
   <div class="composer-row">
     <button type="button" class="emoji" data-testid="btn-emoji" aria-label="Add emoji" (click)="appendEmoji()">
       <span aria-hidden="true">😀</span>
     </button>
     <label class="sr" for="composer-input">{{ placeholder }}</label>
-    <input #box id="composer-input" data-testid="matrix-input" [(ngModel)]="draft"
-           [placeholder]="placeholder" autocomplete="off"
-           role="combobox" aria-autocomplete="list" aria-controls="composer-people"
-           [attr.aria-expanded]="people().length > 0"
-           [attr.aria-activedescendant]="people().length ? 'composer-person-' + activePerson() : null"
-           (keydown)="onKeydown($event)"
-           (keyup.enter)="onEnter()" (input)="onInput($event)" (blur)="stopTyping(); people.set([])" />
+    <input id="composer-input" data-testid="matrix-input" [(ngModel)]="draft"
+           [placeholder]="placeholder"
+           (keyup.enter)="send()" (input)="onInput()" (blur)="stopTyping()" />
     <button type="button" class="cloak-toggle" data-testid="composer-poison-toggle"
             [class.is-on]="poisonImages() && capability().available"
             [attr.aria-pressed]="poisonImages()"

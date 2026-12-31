@@ -1210,7 +1210,7 @@ export class MatrixService {
   }
 
   /** Generalized — send any m.room.message; returns event_id. */
-  async sendMessage(roomId: string, content: { msgtype: string; body: string; format?: string; formatted_body?: string; 'm.mentions'?: { user_ids: string[] } }, txnId?: string): Promise<string> {
+  async sendMessage(roomId: string, content: { msgtype: string; body: string; format?: string; formatted_body?: string }, txnId?: string): Promise<string> {
     const txn = txnId ?? this.txn();
     const r = await this.hsFetch(`${this.baseUrl}/_matrix/client/v3/rooms/${this.enc(roomId)}/send/m.room.message/${this.enc(txn)}`, {
       method: 'PUT', headers: this.jsonHeaders(), body: JSON.stringify(content),
@@ -1229,19 +1229,18 @@ export class MatrixService {
     return (await r.json()).event_id ?? '';
   }
 
-  async sendReply(roomId: string, body: string, inReplyToEventId: string, mentions: string[] = []): Promise<string> {
+  async sendReply(roomId: string, body: string, inReplyToEventId: string): Promise<string> {
     const content: any = {
       msgtype: 'm.text',
       body,
       'm.relates_to': { 'm.in_reply_to': { event_id: inReplyToEventId } },
       format: 'org.matrix.custom.html',
       formatted_body: `<mx-reply><blockquote>In reply to event ${inReplyToEventId}</blockquote></mx-reply>${this.escapeHtml(body)}`,
-      ...(mentions.length ? { 'm.mentions': { user_ids: mentions } } : {}),
     };
     return this.sendMessage(roomId, content as any);
   }
 
-  async sendThreadMessage(roomId: string, body: string, threadRootId: string, latestThreadEventId: string, mentions: string[] = []): Promise<string> {
+  async sendThreadMessage(roomId: string, body: string, threadRootId: string, latestThreadEventId: string): Promise<string> {
     const content: any = {
       msgtype: 'm.text',
       body,
@@ -1251,7 +1250,6 @@ export class MatrixService {
         is_falling_back: true,
         'm.in_reply_to': { event_id: latestThreadEventId },
       },
-      ...(mentions.length ? { 'm.mentions': { user_ids: mentions } } : {}),
     };
     return this.sendMessage(roomId, content as any);
   }
