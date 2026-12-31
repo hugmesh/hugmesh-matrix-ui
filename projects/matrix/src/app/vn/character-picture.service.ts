@@ -27,6 +27,9 @@ export class CharacterPictureService {
       if (bytes && imageMime(bytes) === 'image/png') {
         return { url: URL.createObjectURL(new Blob([bytes], { type: 'image/png' })), face: readFace(bytes) };
       }
+      if (bytes && String.fromCharCode(...new Uint8Array(bytes.slice(0, 4))) === 'GIF8') { // a still thumbnail would not move
+        return { url: URL.createObjectURL(new Blob([bytes], { type: 'image/gif' })), face: null };
+      }
       const url = await this.matrix.fetchMediaObjectUrl(mxc, { thumbnail: true, w: 640, h: 640, method });
       return url ? { url, face: null } : null;
     } catch {

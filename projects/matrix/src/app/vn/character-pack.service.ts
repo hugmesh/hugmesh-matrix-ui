@@ -8,6 +8,8 @@ export const USER_EMOTES_TYPE = 'im.ponies.user_emotes';
 export const MADE_STICKER = 'net.hugmesh.sticker';
 
 /** One image entry in an MSC2545 `im.ponies.user_emotes` pack. */
+export const SVG = 'image/svg+xml';
+
 export interface PackImage {
   /** The sticker mxc:// URL (required — entries without a url are dropped). */
   url: string;
@@ -16,9 +18,16 @@ export interface PackImage {
   /** MSC2545 usage hints: `emoticon` and/or `sticker`. Absent ⇒ both apply. */
   usage?: string[];
   /** Size and type of the picture, when the pack says so. */
-  info?: { w?: number; h?: number; mimetype?: string };
+  info?: { w?: number; h?: number; mimetype?: string; thumbnail_url?: string; thumbnail_info?: object };
   /** The sticker of the character makers this picture came from. */
   [MADE_STICKER]?: string;
+}
+
+/** A sticker that is a drawing (SVG) carries its picture along: scenes, calls and games need pixels, and the note in
+ *  them that says where the mouth is. */
+function pictureOf(image: PackImage): PackImage {
+  const picture = image.info?.thumbnail_url;
+  return image.info?.mimetype === SVG && typeof picture === 'string' && picture ? { ...image, url: picture } : image;
 }
 
 /** Pack-level metadata (MSC2545 `pack` object). */
@@ -46,7 +55,7 @@ export type CharacterFrames = Partial<Record<Expression, string>>;
 /** The canonical expressions of a pack, to hand to the other side of a call. */
 export function framesOf(pack: UserEmotesPack | null): CharacterFrames {
   return parseFrames(Object.fromEntries(
-    Object.entries(pack?.images ?? {}).map(([name, image]) => [name, image.url])));
+    Object.entries(pack?.images ?? {}).map(([name, image]) => [name, pictureOf(image).url])));
 }
 
 /** Frames another member sent: only known expressions and well-formed mxc links. */
@@ -132,7 +141,8 @@ export class CharacterPackService {
     if (!pack) {
       return null;
     }
-    return pack.images[expression] ?? pack.images['neutral'] ?? null;
+    const image = pack.images[expression] ?? pack.images['neutral'];
+    return image ? pictureOf(image) : null;
   }
 
   /** Drop the cached row for a user (e.g. after a known character change). */

@@ -41,17 +41,19 @@ describe('HugStickerPickerComponent', () => {
   let matrix: MatrixStub;
   let packs: PackStub;
   let made: { id: string; label: string; picture: Blob }[];
+  let drawing: Blob | null;
 
   beforeEach(async () => {
     matrix = new MatrixStub();
     packs = new PackStub();
     made = [];
+    drawing = null;
     await TestBed.configureTestingModule({
       imports: [HugStickerPickerComponent],
       providers: [
         { provide: MatrixService, useValue: matrix },
         { provide: CharacterPackService, useValue: packs },
-        { provide: MadeStickersService, useValue: { list: () => Promise.resolve(made) } },
+        { provide: MadeStickersService, useValue: { list: () => Promise.resolve(made), drawing: () => Promise.resolve(drawing) } },
       ],
     }).compileComponents();
 
@@ -87,8 +89,8 @@ describe('HugStickerPickerComponent', () => {
     await settle();
     const imgs = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLImageElement>('img.sticker-img');
     expect(imgs.length).toBe(2);
-    expect(matrix.fetchStickerObjectUrl).toHaveBeenCalledWith('mxc://snap/neu');
-    expect(matrix.fetchStickerObjectUrl).toHaveBeenCalledWith('mxc://snap/hap');
+    expect(matrix.fetchStickerObjectUrl.calls.allArgs().map((a) => a[0])).toContain('mxc://snap/neu');
+    expect(matrix.fetchStickerObjectUrl.calls.allArgs().map((a) => a[0])).toContain('mxc://snap/hap');
     // The XSS boundary: rendered via <img src>, never innerHTML.
     expect(fixture.nativeElement.querySelector('[data-testid="sticker-picker"]').innerHTML)
       .not.toContain('<svg');
@@ -267,6 +269,18 @@ describe('HugStickerPickerComponent', () => {
     expect(packs.addSticker).toHaveBeenCalledOnceWith(MY_ID, 'smug', {
       url: 'mxc://snap/new', body: 'smug', usage: ['sticker'], info: { w: 256, h: 128, mimetype: 'image/png' }, 'net.hugmesh.sticker': 'a1' });
     expect(matrix.sendEvent.calls.mostRecent().args[2]).toEqual(jasmine.objectContaining({ body: 'smug', url: 'mxc://snap/new' }));
+  });
+
+  it('sends a still one as a drawing, with its picture for apps that show none', async () => {
+    made = [{ id: 'a1', label: 'smug', picture: new Blob(['x'], { type: 'image/png' }) }]; packs.pack = null;
+    drawing = new Blob(['<svg/>'], { type: 'image/svg+xml' });
+    matrix.uploadMedia.and.callFake((f: File) => Promise.resolve({ mxcUri: `mxc://snap/${f.name}`, contentUri: '' }));
+    await settle();
+    await component.send(component.tiles()[0]);
+    const sent = matrix.sendEvent.calls.mostRecent().args[2];
+    expect(sent.url).toBe('mxc://snap/smug.svg');
+    expect(sent.info).toEqual(jasmine.objectContaining({ mimetype: 'image/svg+xml', thumbnail_url: 'mxc://snap/smug.png' }));
+    expect(packs.addSticker.calls.mostRecent().args[2].info).toEqual(jasmine.objectContaining({ mimetype: 'image/svg+xml', thumbnail_url: 'mxc://snap/smug.png' }));
   });
 
   it('sends nothing when a made sticker cannot be put in the pack', async () => {

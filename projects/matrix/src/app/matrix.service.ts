@@ -1460,20 +1460,27 @@ export class MatrixService {
 
   /** Fetch an authenticated media URL as an object URL for <img>/<a> src. */
   async fetchMediaObjectUrl(mxcUri: string, opts?: { thumbnail?: boolean; w?: number; h?: number; method?: 'crop' | 'scale' }): Promise<string> {
+    const blob = await this.fetchMediaBlob(mxcUri, opts);
+    return blob ? URL.createObjectURL(blob) : '';
+  }
+
+  private async fetchMediaBlob(mxcUri: string, opts?: Parameters<MatrixService['mxcToHttp']>[1]): Promise<Blob | null> {
     const url = this.mxcToHttp(mxcUri, opts);
-    if (!url) return '';
-    const r = await this.hsFetch(url, { headers: this.headers() });
-    if (!r.ok) return '';
-    const blob = await r.blob();
-    return URL.createObjectURL(blob);
+    const r = url ? await this.hsFetch(url, { headers: this.headers() }) : null;
+    return r?.ok ? r.blob() : null;
   }
 
   /** A sticker's own picture, so that a moving one moves: a thumbnail is always a still. The still is for people who
    *  asked their device for less motion, for very large pictures, and when the original cannot be had. */
-  async fetchStickerObjectUrl(mxcUri: string, size?: unknown): Promise<string> {
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || (typeof size === 'number' && size > 4_000_000);
-    return (still ? '' : await this.fetchMediaObjectUrl(mxcUri))
-      || this.fetchMediaObjectUrl(mxcUri, { thumbnail: true, w: 160, h: 160, method: 'scale' });
+  async fetchStickerObjectUrl(mxcUri: string, info?: { size?: unknown; mimetype?: unknown }): Promise<string> {
+    const still = info?.mimetype !== 'image/svg+xml' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const huge = typeof info?.size === 'number' && info.size > 4_000_000;
+    const picture = (still || huge ? null : await this.fetchMediaBlob(mxcUri))
+      ?? await this.fetchMediaBlob(mxcUri, { thumbnail: true, w: 160, h: 160, method: 'scale' });
+    if (!picture) return '';
+    if (info?.mimetype !== 'image/svg+xml' && !/svg|xml|html/i.test(picture.type)) return URL.createObjectURL(picture);
+    // As a data: address a drawing somebody sent can never run in this site, not even opened in a tab of its own.
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(await picture.text())}`;
   }
 
   /**
