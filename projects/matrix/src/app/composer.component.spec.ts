@@ -36,6 +36,7 @@ class MatrixServiceStub {
   // Used by the embedded sticker picker (mounted only when the picker is open).
   whoami = jasmine.createSpy('whoami').and.resolveTo('@me:test');
   fetchMediaObjectUrl = jasmine.createSpy('fetchMediaObjectUrl').and.resolveTo('blob:sticker');
+  fetchStickerObjectUrl = jasmine.createSpy('fetchStickerObjectUrl').and.resolveTo('blob:sticker');
   sendEvent = jasmine.createSpy('sendEvent').and.resolveTo('$sticker');
 }
 
