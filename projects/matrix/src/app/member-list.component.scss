@@ -32,7 +32,9 @@ ul{list-style:none;margin:0;padding:0}
 .more{font-size:calc(12px * var(--hugm-text-scale, 1));color:var(--hug-text-muted, #a8acc4);overflow-wrap:anywhere}
 .power{font-size:calc(11px * var(--hugm-text-scale, 1));color:#333;background:#eee;border-radius:8px;padding:0 6px;flex:none}
 
-.card{padding:4px 4px 12px 46px}
+.card{padding:4px 4px 12px}
+.safety{margin-top:8px}
+.safety summary{cursor:pointer;min-height:24px}
 dl{margin:0 0 8px;display:grid;gap:4px}
 dl > div{display:grid;grid-template-columns:minmax(6rem, 8rem) 1fr;gap:8px}
 dt{font-size:calc(12px * var(--hugm-text-scale, 1));color:var(--hug-text-muted, #a8acc4)}
@@ -41,7 +43,7 @@ dd{margin:0;overflow-wrap:anywhere}
 .role{display:inline-flex;align-items:center;gap:4px}
 .swatch{width:10px;height:10px;border-radius:50%;border:1px solid currentColor;flex:none}
 .kick{min-height:32px;padding:0 12px}
-@media (max-width: t.$bp-md), (pointer: coarse) { .kick,.invite summary,.invite-row button{min-height:44px} .card{padding-left:4px} }
+@media (max-width: t.$bp-md), (pointer: coarse) { .kick,summary,.invite-row button{min-height:44px} }
 
 // Refused-roster notices: colours INHERIT the host theme (contrast follows the
 // page); border + bold first line mark the notice without relying on colour.

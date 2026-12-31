@@ -9,6 +9,7 @@ import { expectAccessibleName, expectDescribedByHelp } from './a11y-help.spec-ut
 import { expectReadableOnDarkPanels } from './dark-panel-contrast.spec-util';
 import { DiscordPeopleService, DiscordPerson, DiscordRoom, rowsOf } from './discord-people';
 import { ExtrasService } from './extras/extras.service';
+import { SessionService } from './session.service';
 
 class MatrixServiceStub {
   joinedMembers = jasmine.createSpy('joinedMembers').and.resolveTo([
@@ -29,6 +30,7 @@ const QUIET = person('9', 'Quiet', { status: 'offline', devices: [] });
 const ROOM: DiscordRoom = { channel: 'art', server: 'S', presence: true, more_people: false, people: [NIN, QUIET] };
 
 describe('MemberListComponent', () => {
+  afterEach(() => TestBed.inject(SessionService).clear());
   let fixture: ComponentFixture<MemberListComponent>;
   let component: MemberListComponent;
   let matrix: MatrixServiceStub;
@@ -38,6 +40,7 @@ describe('MemberListComponent', () => {
 
   beforeEach(async () => {
     localStorage.removeItem('hug.matrix.extras.v1');
+    localStorage.removeItem('hug.session');
     matrix = new MatrixServiceStub();
     room = jasmine.createSpy('room').and.resolveTo(null);
     await TestBed.configureTestingModule({
@@ -204,6 +207,10 @@ describe('MemberListComponent', () => {
       component.discord.set(ROOM);
       open('@bob:test');
       (at('member-invite-open').parentElement as HTMLDetailsElement).open = true;
+      (at('member-safety-@bob:test').parentElement as HTMLDetailsElement).open = true;
+      TestBed.inject(SessionService).set({ id: 'x', label: 'x', provider: 'google', roles: ['mod'], registrationComplete: true });
+      component.safetyOpen.set(true);
+      fixture.detectChanges();
       const pane = document.createElement('div');
       pane.style.cssText = `width:${width}px;overflow:auto`;
       el.parentElement!.insertBefore(pane, el);
@@ -237,9 +244,24 @@ describe('MemberListComponent', () => {
       el.style.cssText = 'display:block;width:280px';
       expect((at('member-open-@bob:test').querySelector('.who') as HTMLElement).clientWidth).toBeGreaterThan(180);
       open('@bob:test');
+      expect(fixture.nativeElement.querySelector('hug-role-actions')).withContext('made only when asked for').toBeNull();
+      component.safetyOpen.set(true);
+      fixture.detectChanges();
+      expect(at('member-card-@bob:test').querySelector('hug-role-actions')).toBeTruthy();
       open('@admin:test');
+      expect(fixture.nativeElement.querySelector('hug-role-actions')).toBeNull();
       expect(at('member-card-@bob:test')).toBeNull();
       expect(at('member-open-@admin:test').getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('closes on Escape and gives the focus back to the line', () => {
+      document.body.appendChild(fixture.nativeElement);
+      open('@bob:test');
+      at('btn-kick-@bob:test').focus();
+      at('btn-kick-@bob:test').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(at('member-card-@bob:test')).toBeNull();
+      expect(document.activeElement).toBe(at('member-open-@bob:test'));
     });
 
     it('offers Kick only to somebody who may', () => {

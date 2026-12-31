@@ -64,7 +64,9 @@ export class MemberListComponent implements OnInit, OnDestroy, OnChanges {
   inviteUser = '';
 
   private readonly discordPeople = inject(DiscordPeopleService);
-  private readonly session = inject(SessionService);
+  readonly session = inject(SessionService);
+  /** The moderation part asks the server for its queue, so it is made only when it is opened. */
+  readonly safetyOpen = signal(false);
   readonly extras = inject(ExtrasService);
   readonly discord = signal<DiscordRoom | null>(null);
   readonly query = signal('');
@@ -165,6 +167,7 @@ export class MemberListComponent implements OnInit, OnDestroy, OnChanges {
   private loadedRoom: string | null = null;
 
   toggle(key: string): void {
+    this.safetyOpen.set(false);
     this.opened.update((k) => (k === key ? null : key));
   }
 

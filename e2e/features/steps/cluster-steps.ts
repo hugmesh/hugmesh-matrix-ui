@@ -20,8 +20,9 @@ When('{string} opens a room member list', async ({ page, user }, username: strin
 });
 
 When("{string} opens a member's moderation menu", async ({ page }, _username: string) => {
-  // The first member row's role-actions trigger (data-testid role-actions-trigger).
-  await page.getByTestId('role-actions-trigger').first().click();
+  // The first member's line, which opens everything about that person.
+  await page.getByTestId(/^member-open-/).first().click();
+  await page.getByTestId(/^member-safety-/).first().click();
   await expect(page.getByTestId('role-actions-menu').first()).toBeVisible();
 });
 
@@ -30,9 +31,8 @@ When('{string} presses Escape', async ({ page }, _username: string) => {
 });
 
 Then('focus returns to the moderation menu trigger', async ({ page }) => {
-  // role-actions.component.ts focusTrigger() restores focus to the trigger on
-  // Escape (the disclosure-pattern contract).
-  const trigger = page.getByTestId('role-actions-trigger').first();
+  // Escape closes the member's details; the focus goes back to their line.
+  const trigger = page.getByTestId(/^member-open-/).first();
   await expect(trigger).toBeFocused();
 });
 

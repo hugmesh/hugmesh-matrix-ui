@@ -70,7 +70,7 @@
   @if (query() && !shown().here.length && !shown().reading.length) { <p class="note" role="status">Nobody by that name.</p> }
 
   <ng-template #row let-r>
-    <button type="button" class="person" [attr.data-testid]="'member-open-' + r.key" [attr.aria-expanded]="opened() === r.key" (click)="toggle(r.key)">
+    <button #line type="button" class="person" (keydown.escape)="opened() === r.key && toggle(r.key)" [attr.data-testid]="'member-open-' + r.key" [attr.aria-expanded]="opened() === r.key" (click)="toggle(r.key)">
       <span class="avatar" aria-hidden="true" [style.background-image]="r.member ? bg(r.member) : ''">{{ r.member?.avatarUrl ? '' : initial(r) }}</span>
       @if (presenceOf(r); as p) {
         <span class="dot" [class]="p" [attr.data-testid]="'member-presence-' + r.key" [attr.aria-label]="'Presence: ' + presenceText(p)" role="img"></span>
@@ -85,7 +85,7 @@
     </button>
 
     @if (opened() === r.key) {
-      <div class="card" [attr.data-testid]="'member-card-' + r.key">
+      <div class="card" [attr.data-testid]="'member-card-' + r.key" (keydown.escape)="toggle(r.key); line.focus()">
         <dl>
           @if (r.member) { <div><dt>Chat address</dt><dd>{{ r.member.userId }}</dd></div> }
           @if (r.discord; as d) {
@@ -108,7 +108,12 @@
               Removes them from this room. They can come back if the room is public or they are invited again.
             </p>
           }
-          <hug-role-actions [target]="m.userId" [targetName]="label(m)" [isSelf]="m.userId === me()" [inline]="true"></hug-role-actions>
+          <details class="safety" #safety (toggle)="safetyOpen.set(safety.open)">
+            <summary [attr.data-testid]="'member-safety-' + m.userId">{{ session.isMod() ? 'Block or moderate' : 'Block or report' }}</summary>
+            @if (safetyOpen()) {
+              <hug-role-actions [target]="m.userId" [targetName]="label(m)" [isSelf]="m.userId === me()" [inline]="true"></hug-role-actions>
+            }
+          </details>
         }
       </div>
     }
