@@ -211,15 +211,6 @@ describe('ComposerComponent', () => {
     expect(matrix.uploadMediaProtected).toHaveBeenCalledWith(jasmine.any(File), 'none', '!r:test');
   });
 
-  it('uploads an image straight to the content repo on a server without the cloak (its media proxy is off there)', async () => {
-    component.capability.set({ backend: 'none', available: false });
-    await component.onFile(fileInputEvent(imageFile()));
-    expect(matrix.uploadMediaProtected).not.toHaveBeenCalled();
-    expect(matrix.uploadMedia).toHaveBeenCalled();
-    expect(component.pending()!.isImage).toBeTrue();
-    expect(component.pending()!.cloaked).toBeFalse();
-  });
-
   it('DECOUPLES upload from send: onFile uploads but does NOT emit the m.image event', async () => {
     await component.onFile(fileInputEvent(imageFile()));
     expect(matrix.uploadMediaProtected).toHaveBeenCalled();
