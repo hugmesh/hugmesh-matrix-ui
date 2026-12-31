@@ -5,8 +5,6 @@ import { MESH_SENDER_PATTERN, MatrixService, Paginated, Reaction, ReadReceiptMap
 import { SessionService } from './session.service';
 import { ReactionPickerComponent } from './reaction-picker.component';
 import { accessibleName } from './accessible-name';
-import { ExtrasService } from './extras/extras.service';
-import { hueOf } from './extras/extras';
 import { displayLabel } from './display-label';
 import { mountRoute } from './mount-route';
 
@@ -51,18 +49,6 @@ export class TimelineComponent implements OnChanges {
   private readonly matrix = inject(MatrixService);
   private readonly session = inject(SessionService);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
-  readonly extras = inject(ExtrasService);
-  readonly hue = hueOf;
-  private readonly asked = signal<ReadonlySet<string>>(new Set());
-
-  /** With "hide pictures until I ask": a picture or video nobody asked for yet. */
-  pictureHidden(e: TimelineEvent): boolean {
-    return this.extras.on('hidePictures') && !e.redacted && (e.msgtype === 'm.image' || e.msgtype === 'm.video') && !this.asked().has(e.eventId);
-  }
-
-  showPicture(e: TimelineEvent): void {
-    this.asked.update((s) => new Set(s).add(e.eventId));
-  }
 
   @Input() roomId = '';
   /** Live events from the host sync loop (newest appended). Optional. */

@@ -1,4 +1,3 @@
-import { ExtrasService } from './extras/extras.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ComposerComponent } from './composer.component';
@@ -550,34 +549,6 @@ describe('ComposerComponent', () => {
       expect(matrix.sendReply).toHaveBeenCalledOnceWith('!r:test', '@Ann', '$t', ['@ann:test']);
       matrix.joinedMembers.and.rejectWith(new Error('no'));
       await type('@'); expect(names()).toEqual([]);
-    });
-  });
-
-  describe('extras', () => {
-    const on = (id: string): void => TestBed.inject(ExtrasService).all.update((a) => ({ ...a, [id]: true }));
-
-    it('sends links without tracking only when asked to', async () => {
-      const sent = (): string => matrix.sendMessage.calls.mostRecent().args[1].body;
-      component.draft = 'https://a.example/?utm_source=x';
-      await component.send();
-      expect(sent()).toBe('https://a.example/?utm_source=x');
-      on('cleanLinks');
-      component.draft = 'https://a.example/?utm_source=x';
-      await component.send();
-      expect(sent()).toBe('https://a.example/');
-    });
-
-    it('does not tell the room that I am typing when I do not want it to', () => {
-      on('hideTyping');
-      component.onInput();
-      expect(matrix.setTyping).not.toHaveBeenCalled();
-    });
-
-    it('counts letters', () => {
-      on('letterCount');
-      component.draft = 'x'.repeat(2001);
-      fixture.detectChanges();
-      expect(fixture.nativeElement.querySelector('[data-testid="composer-count"]').textContent).toContain('2001 characters. Discord allows 2000');
     });
   });
 });

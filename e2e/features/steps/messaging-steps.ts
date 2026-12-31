@@ -306,7 +306,6 @@ When('{string} invites {string} to their new room', async ({ user }, inviter: st
   const roomId = capturedRoomId();
   await page.goto(`/rooms/${roomId}/members`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('member-list')).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('member-invite-open').click();
   await page.getByTestId('input-invite-user').fill(target);
   await page.getByTestId('btn-invite').click();
   // doInvite clears the input only after the server accepted the invite.
@@ -329,7 +328,6 @@ When('{string} kicks {string} from the shared public room', async ({ user }, mod
   const target = matrixIdFor(user(targetName) as SeedUser);
   await page.goto(`/rooms/${PUBLIC_ROOM}/members`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('member-list')).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId(`member-open-${target}`).click();
   await page.getByTestId(`btn-kick-${target}`).click();
   // Revocation oracle: doKick reloads joinedMembers — the row must be GONE
   // (the server acknowledged the kick) before any later-message assertion.

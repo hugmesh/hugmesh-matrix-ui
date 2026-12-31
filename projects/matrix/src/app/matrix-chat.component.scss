@@ -34,7 +34,7 @@
 // The members pane is the third column on wide viewports. It is `flex:none` with its own
 // clamp so the TIMELINE stays the element that absorbs leftover width — the timeline is
 // the content, the panes are context.
-.members-pane{width:clamp(280px, 24vw, 420px);flex:none;border-left:1px solid var(--hugm-divider, #eee);overflow:auto;min-height:0}
+.members-pane{width:clamp(200px, 18vw, 320px);flex:none;border-left:1px solid var(--hugm-divider, #eee);overflow:auto;min-height:0}
 .empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--hugm-text-dim, #999)}
 
 // NO MATRIX ACCESS notice. Colours INHERIT the host theme (the host paints this

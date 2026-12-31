@@ -23,7 +23,6 @@ import { ChatThemeRootDirective } from './theme/chat-theme-root.directive';
 import { mountRoute } from './mount-route';
 import { LookRootDirective } from './look/look-root.directive';
 import { LookPanelComponent } from './look/look-panel.component';
-import { ExtrasPanelComponent } from './extras/extras-panel.component';
 
 /**
  * Render a mesh device's `lastSeenAt` as a coarse relative time ("just now",
@@ -60,7 +59,7 @@ export function relativeTimeLabel(iso: string | null | undefined, nowMs: number 
 @Component({
   selector: 'hug-user-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, LookPanelComponent, ExtrasPanelComponent],
+  imports: [CommonModule, FormsModule, RouterLink, LookPanelComponent],
   // Theme root: the live mini-preview consumes the --hugm-chat-* vars the
   // service stamps on this host (scoped — never on <body>).
   hostDirectives: [ChatThemeRootDirective, LookRootDirective],
