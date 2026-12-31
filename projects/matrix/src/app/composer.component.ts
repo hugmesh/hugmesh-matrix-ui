@@ -5,6 +5,8 @@ import { CloakCapability, CloakMode, CloakStatus, MatrixService, RoomMember, Tim
 import { displayLabel } from './display-label';
 import { Mention, mentionAt, mentionOptions, mentionedIn } from './mentions';
 import { SessionService } from './session.service';
+import { ExtrasService } from './extras/extras.service';
+import { cleanLinks, randomlyNamed } from './extras/extras';
 import { HugStickerPickerComponent } from './vn/hug-sticker-picker.component';
 
 type ComposerMode = 'send' | 'reply' | 'edit' | 'thread';
@@ -54,6 +56,7 @@ interface PendingAttachment {
 export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
   private readonly matrix = inject(MatrixService);
   private readonly session = inject(SessionService);
+  readonly extras = inject(ExtrasService);
 
   @ViewChild('box') box?: ElementRef<HTMLInputElement>;
   /** The sticker toggle button — focus returns here when the picker closes. */
@@ -203,6 +206,7 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnInit(): void {
+    void this.extras.load();
     // Honest shield state up front: discover whether the optional heavy tier is
     // reachable so we render "Unavailable" before the user attaches, not after.
     // Guarded so the composer still mounts if it is embedded with a service that
@@ -277,6 +281,7 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
     if (!this.roomId) return;
     const box = ev?.target as HTMLInputElement | undefined;
     if (box) void this.offerPeople(box.value, box.selectionStart ?? box.value.length);
+    if (this.extras.on('hideTyping')) return;
     if (!this.typing) {
       this.typing = true;
       void this.matrix.setTyping(this.roomId, true, 30000);
@@ -365,7 +370,8 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   async send(): Promise<void> {
-    const body = this.draft.trim();
+    const typed = this.draft.trim();
+    const body = this.extras.on('cleanLinks') ? cleanLinks(typed) : typed;
     if (!body || !this.roomId) return;
     const named = mentionedIn(body, this.picked);
     const mentions = named.length ? [named] as const : [] as const;
@@ -425,9 +431,10 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
    */
   async onFile(ev: Event): Promise<void> {
     const input = ev.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const chosen = input.files?.[0];
     input.value = '';
-    if (!file || !this.roomId) return;
+    if (!chosen || !this.roomId) return;
+    const file = this.extras.on('randomFileNames') ? randomlyNamed(chosen) : chosen;
     const isImage = file.type.startsWith('image/');
     const cloakMode: CloakMode = this.poisonImages() && this.capability().available ? 'cloak' : 'none';
     const willCloak = isImage && cloakMode === 'cloak';
