@@ -167,6 +167,17 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
     return ` (~${mins} min)`;
   }
 
+  /** What the button that sends the picked file says. */
+  sendLabel(file: File): string {
+    const top = file.type.split('/')[0];
+    if (file.type === 'image/gif') return 'Send GIF';
+    if (top === 'image') return 'Send picture';
+    if (top === 'video') return 'Send video';
+    if (top === 'audio') return 'Send sound';
+    if (file.type === 'application/pdf') return 'Send PDF';
+    return 'Send file';
+  }
+
   /** Honest badge copy for a pending attachment's cloak status. */
   badgeText(s: CloakStatus): string {
     switch (s) {

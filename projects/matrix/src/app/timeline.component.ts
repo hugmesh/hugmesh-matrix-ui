@@ -83,6 +83,8 @@ export class TimelineComponent implements OnChanges {
   private readonly aggregated = new Set<string>();
   imageUrls: Record<string, string> = {};
   fileUrls: Record<string, string> = {};
+  /** Downloads that run or failed, by event id. */
+  readonly downloading = signal<Record<string, 'busy' | 'failed' | ''>>({});
 
   /** Merged, de-duped, oldest-first message events with aggregated reactions.
    *  Renders m.room.message AND m.sticker: per MSC2545 a sticker is its OWN
@@ -303,7 +305,7 @@ export class TimelineComponent implements OnChanges {
           this.imageUrls[e.eventId] = await this.matrix.fetchMediaObjectUrl(url, { thumbnail: true, w: 160, h: 160, method: 'scale' });
         } else if (e.msgtype === 'm.image') {
           this.imageUrls[e.eventId] = await this.matrix.fetchMediaObjectUrl(url, { thumbnail: true, w: 240, h: 240, method: 'scale' });
-        } else if (e.msgtype === 'm.file' || e.msgtype === 'm.video') {
+        } else if (e.msgtype === 'm.audio' || e.msgtype === 'm.video') {
           this.fileUrls[e.eventId] = await this.matrix.fetchMediaObjectUrl(url);
         }
       } catch { /* ignore */ }
@@ -314,6 +316,39 @@ export class TimelineComponent implements OnChanges {
    *  accessible name carries the sticker body, with NO duplicate text row. */
   isSticker(e: TimelineEvent): boolean {
     return e.type === 'm.sticker';
+  }
+
+  isFile(e: TimelineEvent): boolean {
+    return e.msgtype === 'm.file';
+  }
+
+  /** The file's name; `body` is the caption when `filename` says something else. */
+  fileName(e: TimelineEvent): string {
+    const name = e.content?.filename;
+    return typeof name === 'string' && name ? name : e.body || 'File';
+  }
+
+  caption(e: TimelineEvent): boolean {
+    return !!e.body && this.fileName(e) !== e.body;
+  }
+
+  fileSize(e: TimelineEvent): string {
+    const n = e.content?.info?.size;
+    if (typeof n !== 'number' || !(n > 0)) return '';
+    return n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} kB` : `${(n / 1e6).toFixed(1)} MB`;
+  }
+
+  async download(e: TimelineEvent): Promise<void> {
+    const say = (s: 'busy' | 'failed' | '') => this.downloading.update((d) => ({ ...d, [e.eventId]: s }));
+    say('busy');
+    const url = await this.matrix.fetchMediaObjectUrl(e.content?.url ?? '').catch(() => '');
+    say(url ? '' : 'failed');
+    if (!url) return;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = this.fileName(e);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   /** Accessible name / alt for a rendered sticker image. */

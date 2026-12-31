@@ -1,8 +1,9 @@
 import { AfterViewInit, Component, ElementRef, EventEmitter, Input, OnDestroy, Output, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatrixService } from '../matrix.service';
-import { CharacterPackService, PackImage, UserEmotesPack } from './character-pack.service';
+import { CharacterPackService, MADE_STICKER, PackImage, UserEmotesPack } from './character-pack.service';
 import { EXPRESSIONS } from './expression';
+import { MadeStickersService } from './made-stickers.service';
 
 /** One ready-to-render sticker tile: the pack shortcode, its label/body, and an
  *  authenticated blob object URL for the `<img>`. */
@@ -20,6 +21,8 @@ interface StickerTile {
   h?: number;
   /** The pack image's mimetype hint, when present. */
   mimetype?: string;
+  /** A sticker from the character makers that is not in the chat's pack yet: its picture, sent on first use. */
+  made?: { id: string; picture: Blob };
 }
 
 /** The MSC2545-default sticker dimensions used when the pack carries no `info`.
@@ -70,6 +73,7 @@ const MAX_STICKER_BYTES = 2 * 1024 * 1024;
 export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
   private readonly matrix = inject(MatrixService);
   private readonly packs = inject(CharacterPackService);
+  private readonly makers = inject(MadeStickersService);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 
   /** The room the sticker is sent into. */
@@ -128,7 +132,7 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
         return;
       }
       const pack = await this.packs.resolveCharacterPack(me);
-      const tiles = await this.buildTiles(pack);
+      const tiles = [...await this.buildTiles(pack), ...await this.madeTiles(pack)];
       this.tiles.set(tiles);
       if (tiles.length > 0) {
         this.activeIndex.set(0);
@@ -165,6 +169,27 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
     return tiles;
   }
 
+  /** The member's stickers from the character makers that the pack does not have yet. */
+  private async madeTiles(pack: UserEmotesPack | null): Promise<StickerTile[]> {
+    const have = new Set(Object.values(pack?.images ?? {}).map((i) => i[MADE_STICKER]));
+    return (await this.makers.list()).filter((s) => !have.has(s.id)).map((s) => {
+      const src = URL.createObjectURL(s.picture);
+      this.objectUrls.push(src);
+      return { shortcode: s.id, mxc: '', label: s.label, src, mimetype: s.picture.type, made: s };
+    });
+  }
+
+  /** Put a made sticker in the pack, so that every chat app has it from now on. */
+  private async adopt(tile: StickerTile): Promise<StickerTile> {
+    if (!tile.made) return tile;
+    const me = await this.matrix.whoami();
+    const { mxcUri } = await this.matrix.uploadMedia(new File([tile.made.picture], `${tile.label}.png`, { type: tile.made.picture.type }));
+    if (!me || !mxcUri) throw new Error('the upload gave no address');
+    const info = await this.shownSize(tile.made.picture) ?? undefined;
+    await this.packs.addSticker(me, tile.label, { url: mxcUri, body: tile.label, usage: ['sticker'], info, [MADE_STICKER]: tile.made.id });
+    return { ...tile, mxc: mxcUri, w: info?.w, h: info?.h, made: undefined };
+  }
+
   /** Add the chosen pictures to the member's own stickers. */
   async onFiles(ev: Event): Promise<void> {
     const input = ev.target as HTMLInputElement;
@@ -178,17 +203,11 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
         } else if (file.size > MAX_STICKER_BYTES) {
           problems.push(`${file.name} is larger than 2 MB.`);
         } else {
-          const size = await createImageBitmap(file).catch(() => null);
-          if (!size) {
+          const info = await this.shownSize(file);
+          if (!info) {
             problems.push(`${file.name} could not be read as a picture.`);
             continue;
           }
-          // Stickers are small: tell other apps to show it at 256 pixels at most.
-          const scale = Math.min(1, DEFAULT_STICKER_DIM / Math.max(size.width, size.height));
-          const info = {
-            w: Math.max(1, Math.round(size.width * scale)), h: Math.max(1, Math.round(size.height * scale)), mimetype: file.type,
-          };
-          size.close();
           const label = file.name.replace(/\.[^.]*$/, '') || 'sticker';
           const { mxcUri } = await this.matrix.uploadMedia(file);
           if (!mxcUri) throw new Error('the upload gave no address');
@@ -199,9 +218,22 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
     if (problems.length) this.status.set([this.status(), ...problems].filter(Boolean).join(' '));
   }
 
+  /** Stickers are small: tell other apps to show it at 256 pixels at most. Null when it is no picture. */
+  private async shownSize(picture: Blob): Promise<{ w: number; h: number; mimetype: string } | null> {
+    const size = await createImageBitmap(picture).catch(() => null);
+    if (!size) return null;
+    const scale = Math.min(1, DEFAULT_STICKER_DIM / Math.max(size.width, size.height));
+    const info = {
+      w: Math.max(1, Math.round(size.width * scale)), h: Math.max(1, Math.round(size.height * scale)), mimetype: picture.type,
+    };
+    size.close();
+    return info;
+  }
+
   /** A tile was pressed: send it, or take it out of the pack. */
   async press(tile: StickerTile): Promise<void> {
     if (!this.removing()) return this.send(tile);
+    if (tile.made) { this.status.set('This one is from the character maker. Remove it on the page with all your stickers.'); return; }
     await this.changePack((me) => this.packs.removeSticker(me, tile.shortcode), 'Could not remove the sticker. Please try again.');
     if (this.tiles().length === 0) this.removing.set(false);
   }
@@ -279,6 +311,14 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
     }
     this.sending = true;
     this.status.set('');
+    try {
+      tile = await this.adopt(tile);
+    } catch (e: unknown) {
+      console.warn('sticker could not be added to the pack', e);
+      this.status.set('Could not send sticker. Please try again.');
+      this.sending = false;
+      return;
+    }
     const content = {
       body: tile.label,
       url: tile.mxc,
