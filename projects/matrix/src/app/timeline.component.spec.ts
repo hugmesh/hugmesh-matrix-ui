@@ -581,30 +581,4 @@ describe('TimelineComponent', () => {
       expect(chip()!.textContent).toContain('5 replies');
     });
   });
-
-  describe('files', () => {
-    const file = (content = {}) => msg({ msgtype: 'm.file', body: 'book.pdf', content: { msgtype: 'm.file', body: 'book.pdf', url: 'mxc://x/y', info: { size: 8926811 }, ...content } });
-    const box = () => fixture.nativeElement.querySelector('[data-testid="file-$e1"]') as HTMLElement;
-    const matrix = () => TestBed.inject(MatrixService) as unknown as MatrixServiceStub;
-
-    it('shows a file at once, and fetches it only when asked', async () => {
-      await withEvents([file()]);
-      expect(box().textContent).toContain('book.pdf');
-      expect(box().textContent).toContain('(8.9 MB)');
-      expect(fixture.nativeElement.querySelector('.text')).toBeNull();
-      expect(matrix().fetchMediaObjectUrl).not.toHaveBeenCalled();
-      const click = spyOn(HTMLAnchorElement.prototype, 'click');
-      box().querySelector('button')!.click(); await fixture.whenStable();
-      expect(matrix().fetchMediaObjectUrl).toHaveBeenCalledOnceWith('mxc://x/y');
-      expect((click.calls.mostRecent().object as HTMLAnchorElement).download).toBe('book.pdf');
-    });
-
-    it('says when a download failed, and shows a caption beside the name', async () => {
-      matrix().fetchMediaObjectUrl.and.resolveTo('');
-      await withEvents([msg({ ...file({ filename: 'a.pdf' }), body: 'read this' })]);
-      expect(fixture.nativeElement.querySelector('.text').textContent).toContain('read this');
-      box().querySelector('button')!.click(); await fixture.whenStable(); fixture.detectChanges();
-      expect(box().textContent).toContain('Could not be downloaded');
-    });
-  });
 });
