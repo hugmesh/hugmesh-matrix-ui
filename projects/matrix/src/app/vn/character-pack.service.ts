@@ -13,6 +13,8 @@ export interface PackImage {
   body?: string;
   /** MSC2545 usage hints: `emoticon` and/or `sticker`. Absent ⇒ both apply. */
   usage?: string[];
+  /** Size and type of the picture, when the pack says so. */
+  info?: { w?: number; h?: number; mimetype?: string };
 }
 
 /** Pack-level metadata (MSC2545 `pack` object). */
@@ -134,6 +136,34 @@ export class CharacterPackService {
     this.cache.delete(userId);
   }
 
+  /** Put a picture in the member's own pack under a free name made from `label`. Everything already in the pack
+   *  stays. Throws when the pack could not be read or stored. */
+  async addSticker(userId: string, label: string, image: PackImage): Promise<void> {
+    await this.change(userId, (images) => {
+      const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'sticker';
+      // An expression's name is the character's face in a call, so a picture that happens to be called "happy" is not.
+      const taken = (name: string) => name in images || (EXPRESSIONS as readonly string[]).includes(name);
+      let name = base;
+      for (let n = 2; taken(name); n++) name = `${base}-${n}`;
+      images[name] = image;
+    });
+  }
+
+  /** Take a sticker out of the member's own pack. Messages it was sent in keep it. */
+  async removeSticker(userId: string, shortcode: string): Promise<void> {
+    await this.change(userId, (images) => { delete images[shortcode]; });
+  }
+
+  private async change(userId: string, edit: (images: Record<string, unknown>) => void): Promise<void> {
+    const raw = (await this.matrix.getAccountDataForUpdate<Record<string, unknown>>(userId, USER_EMOTES_TYPE)) ?? {};
+    const images = { ...(raw['images'] as Record<string, unknown> | undefined) };
+    edit(images);
+    if (!(await this.matrix.setAccountData(userId, USER_EMOTES_TYPE, { ...raw, images }))) {
+      throw new Error('sticker pack not stored');
+    }
+    this.invalidate(userId);
+  }
+
   /** Fetch the raw account-data and parse it into a normalised pack, or null. */
   private async fetchAndParse(userId: string): Promise<UserEmotesPack | null> {
     const raw = await this.matrix.getAccountData<Record<string, unknown>>(userId, USER_EMOTES_TYPE);
@@ -164,10 +194,12 @@ export class CharacterPackService {
       }
       const body = (value as Record<string, unknown>)['body'];
       const usage = (value as Record<string, unknown>)['usage'];
+      const info = (value as Record<string, unknown>)['info'];
       images[shortcode] = {
         url,
         body: typeof body === 'string' ? body : undefined,
         usage: Array.isArray(usage) ? usage.filter((u): u is string => typeof u === 'string') : undefined,
+        ...(info && typeof info === 'object' ? { info: info as PackImage['info'] } : {}),
       };
     }
     if (Object.keys(images).length === 0) {

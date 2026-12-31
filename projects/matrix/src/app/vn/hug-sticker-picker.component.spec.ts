@@ -21,12 +21,15 @@ class MatrixStub {
   fetchMediaObjectUrl = jasmine.createSpy('fetchMediaObjectUrl')
     .and.callFake((mxc: string) => Promise.resolve(`blob:${mxc}`));
   sendEvent = jasmine.createSpy('sendEvent').and.resolveTo('$sticker-event');
+  uploadMedia = jasmine.createSpy('uploadMedia').and.resolveTo({ mxcUri: 'mxc://snap/new', contentUri: 'mxc://snap/new' });
 }
 
 class PackStub {
   pack: UserEmotesPack | null = PACK;
   resolveCharacterPack = jasmine.createSpy('resolveCharacterPack')
     .and.callFake(() => Promise.resolve(this.pack));
+  addSticker = jasmine.createSpy('addSticker').and.resolveTo();
+  removeSticker = jasmine.createSpy('removeSticker').and.resolveTo();
   imageFor = (p: UserEmotesPack | null, expr: string) =>
     p ? (p.images[expr] ?? p.images['neutral'] ?? null) : null;
 }
@@ -107,7 +110,7 @@ describe('HugStickerPickerComponent', () => {
     expect(tiles().length).toBe(0);
     const empty = fixture.nativeElement.querySelector('[data-testid="sticker-empty"]');
     expect(empty).toBeTruthy();
-    expect(empty.textContent).toContain('no expression stickers');
+    expect(empty.textContent).toContain('no stickers yet');
   });
 
   it('shows the empty state and never throws when resolveCharacterPack rejects', async () => {
@@ -208,8 +211,44 @@ describe('HugStickerPickerComponent', () => {
 
   it('exposes the grid as a role="menu" with a descriptive aria-label', async () => {
     await settle();
-    const menu = fixture.nativeElement.querySelector('[data-testid="sticker-picker"]');
+    const menu = fixture.nativeElement.querySelector('[data-testid="sticker-picker"] .sp-grid');
     expect(menu.getAttribute('role')).toBe('menu');
     expect(menu.getAttribute('aria-label')).toContain('sticker');
+  });
+
+  const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+  const chosen = (...files: File[]) => ({ target: { files, value: 'x' } }) as unknown as Event;
+
+  it('adds pictures to the own pack, and says which files it did not take', async () => {
+    packs.pack = null;
+    await settle();
+    await component.onFiles(chosen(
+      new File([PNG], 'Party Cat.png', { type: 'image/png' }),
+      new File(['<svg/>'], 'bad.svg', { type: 'image/svg+xml' }),
+      new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' }),
+      new File(['no picture'], 'fake.png', { type: 'image/png' })));
+    expect(matrix.uploadMedia).toHaveBeenCalledTimes(1);
+    expect(packs.addSticker).toHaveBeenCalledOnceWith(MY_ID, 'Party Cat', {
+      url: 'mxc://snap/new', body: 'Party Cat', usage: ['sticker'], info: { w: 1, h: 1, mimetype: 'image/png' },
+    });
+    for (const name of ['bad.svg', 'big.png', 'fake.png']) expect(component.status()).toContain(name);
+    expect(component.saving()).toBeFalse();
+  });
+
+  it('says so when a sticker could not be stored', async () => {
+    packs.addSticker.and.rejectWith(new Error('no'));
+    await settle();
+    await component.onFiles(chosen(new File([PNG], 'a.png', { type: 'image/png' })));
+    expect(component.status()).toContain('Could not add');
+  });
+
+  it('removes a pressed sticker instead of sending it while removing', async () => {
+    await settle();
+    (fixture.nativeElement.querySelector('[data-testid="sticker-remove"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(tiles()[0].getAttribute('aria-label')).toBe('Remove neutral face sticker');
+    await component.press(component.tiles()[0]);
+    expect(packs.removeSticker).toHaveBeenCalledOnceWith(MY_ID, 'neutral');
+    expect(matrix.sendEvent).not.toHaveBeenCalled();
   });
 });
