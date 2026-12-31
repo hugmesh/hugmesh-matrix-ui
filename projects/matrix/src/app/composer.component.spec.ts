@@ -16,6 +16,11 @@ function sessionWith(roles: string[]): HugSession {
 
 class MatrixServiceStub {
   sendMessage = jasmine.createSpy('sendMessage').and.resolveTo('$sent');
+  joinedMembers = jasmine.createSpy('joinedMembers').and.resolveTo([
+    { userId: '@discord_77:test', displayName: 'Nin (Discord)', membership: 'join', powerLevel: 0 },
+    { userId: '@ann:test', displayName: 'Ann', membership: 'join', powerLevel: 0 },
+    { userId: '@anna:test', displayName: 'Anna Nimb', membership: 'join', powerLevel: 0 },
+  ]);
   sendReply = jasmine.createSpy('sendReply').and.resolveTo('$reply');
   editMessage = jasmine.createSpy('editMessage').and.resolveTo('$edit');
   setTyping = jasmine.createSpy('setTyping').and.resolveTo(undefined);
@@ -488,6 +493,51 @@ describe('ComposerComponent', () => {
       component.draft = 'still works';
       await component.send();
       expect(matrix.sendMessage).toHaveBeenCalledWith('!r:test', { msgtype: 'm.text', body: 'still works' });
+    });
+  });
+
+  describe('naming people with "@"', () => {
+    const box = () => fixture.nativeElement.querySelector('[data-testid="matrix-input"]') as HTMLInputElement;
+    const names = () => [...fixture.nativeElement.querySelectorAll('[data-testid="composer-people"] li')].map((l: any) => l.textContent);
+    const settle = async () => { await new Promise((r) => setTimeout(r)); fixture.detectChanges(); await fixture.whenStable(); };
+    const type = async (text: string) => {
+      box().value = text; box().setSelectionRange(text.length, text.length);
+      box().dispatchEvent(new Event('input')); await settle();
+    };
+    const key = async (k: string) => {
+      box().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+      box().dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true })); await settle();
+    };
+
+    it('offers the people in the room, narrows them, and tells only the one who was named', async () => {
+      await type('hi @');
+      expect(names()).toEqual(['Ann', 'Anna Nimb', 'Nin (Discord)']);
+      await type('hi @ni');
+      expect(names()).toEqual(['Nin (Discord)', 'Anna Nimb']);
+      await key('Enter');
+      expect(matrix.sendMessage).not.toHaveBeenCalled();
+      expect(box().value).toBe('hi @Nin (Discord) ');
+      expect(names()).toEqual([]);
+      await key('Enter');
+      expect(matrix.sendMessage).toHaveBeenCalledOnceWith('!r:test',
+        { msgtype: 'm.text', body: 'hi @Nin (Discord)', 'm.mentions': { user_ids: ['@discord_77:test'] } });
+    });
+
+    it('tells nobody when the name was taken out again, or was never picked', async () => {
+      await type('@an'); await key('ArrowDown'); await key('Enter');
+      expect(box().value).toBe('@Anna Nimb ');
+      await type('hello'); await key('Enter');
+      await type('a@b.c @Ann'); await key('Escape'); await key('Enter');
+      expect(matrix.sendMessage.calls.allArgs().map((a: any[]) => a[1])).toEqual(
+        [{ msgtype: 'm.text', body: 'hello' }, { msgtype: 'm.text', body: 'a@b.c @Ann' }]);
+    });
+
+    it('names people in an answer, and works without the member list', async () => {
+      component.mode.set('reply'); component.target = { eventId: '$t', sender: '@x:test' } as any;
+      await type('@ann'); await key('Tab'); await key('Enter');
+      expect(matrix.sendReply).toHaveBeenCalledOnceWith('!r:test', '@Ann', '$t', ['@ann:test']);
+      matrix.joinedMembers.and.rejectWith(new Error('no'));
+      await type('@'); expect(names()).toEqual([]);
     });
   });
 });
