@@ -1,9 +1,8 @@
 import { Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { CloakCapability, CloakMode, CloakStatus, MatrixService, RoomMember, TimelineEvent } from './matrix.service';
+import { CloakCapability, CloakMode, CloakStatus, MatrixService, TimelineEvent } from './matrix.service';
 import { displayLabel } from './display-label';
-import { Mention, mentionAt, mentionOptions, mentionedIn } from './mentions';
 import { SessionService } from './session.service';
 import { HugStickerPickerComponent } from './vn/hug-sticker-picker.component';
 
@@ -55,7 +54,6 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
   private readonly matrix = inject(MatrixService);
   private readonly session = inject(SessionService);
 
-  @ViewChild('box') box?: ElementRef<HTMLInputElement>;
   /** The sticker toggle button — focus returns here when the picker closes. */
   @ViewChild('stickerToggle') stickerToggle?: ElementRef<HTMLButtonElement>;
 
@@ -114,17 +112,6 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
   readonly pending = signal<PendingAttachment | null>(null);
   /** Whether a cloak is actively running on the pending attachment (progress). */
   readonly cloaking = signal(false);
-
-  // ── Naming people with "@" ──
-  /** The people offered for the "@" at the caret; empty = the list is closed. */
-  readonly people = signal<Mention[]>([]);
-  readonly activePerson = signal(0);
-  private members: { roomId: string; list: RoomMember[] } = { roomId: '', list: [] };
-  private picked: Mention[] = [];
-  /** The "@" whose list was closed with Escape. */
-  private closedAt = -1;
-  /** Enter chose a person, so its key-up must not send the message. */
-  private enterChose = false;
 
   private typing = false;
   private typingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -205,7 +192,6 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['roomId']) { this.people.set([]); this.picked = []; this.closedAt = -1; }
     if (changes['target']) {
       if (this.mode() === 'edit' && this.target) {
         this.draft = (this.target.content?.['m.new_content']?.body ?? this.target.body ?? '').replace(/^\* /, '');
@@ -262,82 +248,14 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
     this.closeStickerPicker();
   }
 
-  onInput(ev?: Event): void {
+  onInput(): void {
     if (!this.roomId) return;
-    const box = ev?.target as HTMLInputElement | undefined;
-    if (box) void this.offerPeople(box.value, box.selectionStart ?? box.value.length);
     if (!this.typing) {
       this.typing = true;
       void this.matrix.setTyping(this.roomId, true, 30000);
     }
     if (this.typingTimer) clearTimeout(this.typingTimer);
     this.typingTimer = setTimeout(() => this.stopTyping(), 3000);
-  }
-
-  /** Open, narrow or close the list of people for the "@" at the caret. */
-  private async offerPeople(text: string, caret: number): Promise<void> {
-    const at = mentionAt(text, caret);
-    if (!at) this.closedAt = -1;
-    if (!at || at.start === this.closedAt) { this.people.set([]); return; }
-    const roomId = this.roomId;
-    if (this.members.roomId !== roomId || (at.query === '' && !this.people().length)) {
-      const list = await this.matrix.joinedMembers(roomId).catch(() => []);
-      this.members = { roomId, list };
-      // The person may have typed on, or changed rooms, while the list came in.
-      const now = mentionAt(this.draft, this.caret());
-      if (this.roomId !== roomId || !now || now.start !== at.start) return;
-      this.people.set(mentionOptions(list, now.query));
-    } else {
-      this.people.set(mentionOptions(this.members.list, at.query));
-    }
-    this.activePerson.set(0);
-  }
-
-  private caret(): number {
-    return this.box?.nativeElement.selectionStart ?? this.draft.length;
-  }
-
-  onKeydown(ev: KeyboardEvent): void {
-    const n = this.people().length;
-    if (ev.key === 'Enter') this.enterChose = false;
-    if (!n || ev.isComposing) return;
-    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-      this.activePerson.update((i) => (i + (ev.key === 'ArrowDown' ? 1 : n - 1)) % n);
-    } else if (ev.key === 'Enter' || (ev.key === 'Tab' && !ev.shiftKey)) {
-      this.enterChose = ev.key === 'Enter';
-      this.name(this.people()[this.activePerson()]);
-    } else if (ev.key === 'Escape') {
-      this.closePeople();
-    } else {
-      return;
-    }
-    ev.preventDefault();
-    ev.stopPropagation();
-  }
-
-  closePeople(): void {
-    this.closedAt = mentionAt(this.draft, this.caret())?.start ?? -1;
-    this.people.set([]);
-  }
-
-  /** Put the person's name in the message, in place of what was typed after the "@". */
-  name(person: Mention): void {
-    const caret = this.caret();
-    const at = mentionAt(this.draft, caret);
-    this.people.set([]);
-    if (!at) return;
-    const before = `${this.draft.slice(0, at.start)}@${person.name} `;
-    this.draft = before + this.draft.slice(caret).replace(/^ /, '');
-    this.picked.push(person);
-    setTimeout(() => {
-      this.box?.nativeElement.focus();
-      this.box?.nativeElement.setSelectionRange(before.length, before.length);
-    });
-  }
-
-  onEnter(): void {
-    if (this.enterChose) { this.enterChose = false; return; }
-    void this.send();
   }
 
   async stopTyping(): Promise<void> {
@@ -356,16 +274,13 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
   async send(): Promise<void> {
     const body = this.draft.trim();
     if (!body || !this.roomId) return;
-    const named = mentionedIn(body, this.picked);
-    const mentions = named.length ? [named] as const : [] as const;
-    this.people.set([]);
     this.busy.set(true);
     await this.stopTyping();
     try {
       let eventId: string;
       switch (this.mode()) {
         case 'reply':
-          eventId = await this.matrix.sendReply(this.roomId, body, this.target!.eventId, ...mentions);
+          eventId = await this.matrix.sendReply(this.roomId, body, this.target!.eventId);
           break;
         case 'edit':
           eventId = await this.matrix.editMessage(this.roomId, this.target!.eventId, body);
@@ -374,15 +289,12 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
           eventId = await this.matrix.sendThreadMessage(
             this.roomId, body,
             this.threadRootId ?? this.target?.eventId ?? '',
-            this.latestThreadEventId ?? this.threadRootId ?? this.target?.eventId ?? '', ...mentions);
+            this.latestThreadEventId ?? this.threadRootId ?? this.target?.eventId ?? '');
           break;
         default:
-          eventId = await this.matrix.sendMessage(this.roomId, {
-            msgtype: 'm.text', body, ...(named.length ? { 'm.mentions': { user_ids: named } } : {}),
-          });
+          eventId = await this.matrix.sendMessage(this.roomId, { msgtype: 'm.text', body });
       }
       this.draft = '';
-      this.picked = [];
       if (this.mode() !== 'thread') this.mode.set('send');
       this.modeReset.emit();
       this.sent.emit(eventId);

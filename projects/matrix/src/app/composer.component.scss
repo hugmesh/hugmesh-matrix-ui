@@ -290,24 +290,3 @@
     min-inline-size: 44px;
   }
 }
-
-.people {
-  margin: 0;
-  padding: 0.25rem;
-  list-style: none;
-  max-height: 14rem;
-  overflow-y: auto;
-  border: 1px solid var(--hug-border, #8888);
-  border-radius: 6px;
-}
-.people li {
-  padding: 0.5rem;
-  border-radius: 4px;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-.people li.is-active,
-.people li:hover {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
-}
