@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { CharacterPackService, USER_EMOTES_TYPE } from './character-pack.service';
+import { CharacterPackService, USER_EMOTES_TYPE, framesOf } from './character-pack.service';
 import { MatrixService } from '../matrix.service';
 
 /** Minimal MatrixService stub: account data only. */
@@ -142,5 +142,13 @@ describe('CharacterPackService', () => {
     matrix.getAccountDataForUpdate.and.resolveTo(null);
     matrix.setAccountData.and.resolveTo(false);
     await expectAsync(svc.addSticker('@a:t', 'cat', cat)).toBeRejected();
+  });
+});
+
+describe('a sticker that is a drawing', () => {
+  it('gives scenes, calls and games its picture', () => {
+    const pack = { pack: {}, images: { happy: { url: 'mxc://s/svg', info: { mimetype: 'image/svg+xml', thumbnail_url: 'mxc://s/png' } } } };
+    expect(framesOf(pack).happy).toBe('mxc://s/png');
+    expect(CharacterPackService.prototype.imageFor(pack, 'happy')?.url).toBe('mxc://s/png');
   });
 });

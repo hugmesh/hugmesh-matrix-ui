@@ -35,6 +35,14 @@ describe('CharacterPictureService', () => {
     expect(await service.load('mxc://s/a')).toBeNull();
   });
 
+  it('loads a GIF in full, because its thumbnail would not move', async () => {
+    matrix.fetchMediaBytes.and.resolveTo(new TextEncoder().encode('GIF89a and so on').buffer);
+    const picture = (await service.load('mxc://s/a'))!;
+    expect(picture.url).toMatch(/^blob:/);
+    expect(picture.face).toBeNull();
+    URL.revokeObjectURL(picture.url);
+  });
+
   it('knows pictures by their first bytes', () => {
     const of = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0)).buffer;
     expect(imageMime(of('\xff\xd8\xff\xe0 and so on'))).toBe('image/jpeg');

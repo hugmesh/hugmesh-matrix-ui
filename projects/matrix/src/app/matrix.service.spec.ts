@@ -868,21 +868,37 @@ describe('MatrixService (hsproxy — no homeserver token in the browser)', () =>
 
   // ─────────────────────────── Media bytes (3D room texture path) ───────────────────────────
 
-  it('fetchStickerObjectUrl() plays the original, and takes the still for less motion, a huge file or a missing original', async () => {
-    const motion = spyOn(window, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
-    const get = spyOn(service, 'fetchMediaObjectUrl').and.resolveTo('blob:s');
-    const still = jasmine.objectContaining({ thumbnail: true });
-    await service.fetchStickerObjectUrl('mxc://m/s', 500_000);
-    expect(get.calls.allArgs()).toEqual([['mxc://m/s']]);
-    get.calls.reset();
-    await service.fetchStickerObjectUrl('mxc://m/s', 5_000_000);
-    motion.and.returnValue({ matches: true } as MediaQueryList);
-    await service.fetchStickerObjectUrl('mxc://m/s');
-    expect(get.calls.allArgs()).toEqual([['mxc://m/s', still], ['mxc://m/s', still]] as never);
-    get.calls.reset();
-    motion.and.returnValue({ matches: false } as MediaQueryList);
-    get.and.returnValues(Promise.resolve(''), Promise.resolve('blob:still'));
-    expect(await service.fetchStickerObjectUrl('mxc://m/s')).toBe('blob:still');
+  describe('fetchStickerObjectUrl()', () => {
+    let motion: jasmine.Spy;
+    let asked: string[];
+    let files: (Blob | null)[];
+    beforeEach(() => {
+      asked = [];
+      files = [];
+      motion = spyOn(window, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
+      spyOn(service as unknown as { fetchMediaBlob: (m: string, o?: { thumbnail?: boolean }) => Promise<Blob | null> }, 'fetchMediaBlob')
+        .and.callFake((_m, o) => { asked.push(o?.thumbnail ? 'still' : 'original'); return Promise.resolve(files.length ? files.shift()! : new Blob(['x'], { type: 'image/gif' })); });
+    });
+
+    it('plays the original, and takes the still for less motion, a huge file or a missing original', async () => {
+      expect(await service.fetchStickerObjectUrl('mxc://m/s', { size: 500_000 })).toMatch(/^blob:/);
+      await service.fetchStickerObjectUrl('mxc://m/s', { size: 5_000_000 });
+      files = [null];
+      await service.fetchStickerObjectUrl('mxc://m/s');
+      files = [null, null];
+      expect(await service.fetchStickerObjectUrl('mxc://m/s')).toBe('');
+      motion.and.returnValue({ matches: true } as MediaQueryList);
+      await service.fetchStickerObjectUrl('mxc://m/s');
+      expect(asked).toEqual(['original', 'still', 'original', 'still', 'original', 'still', 'still']);
+    });
+
+    it('gives a drawing as a data: address, whatever its message says it is, also with less motion', async () => {
+      motion.and.returnValue({ matches: true } as MediaQueryList);
+      files = [new Blob(['<svg/>'], { type: 'application/octet-stream' }), new Blob(['<svg/>'], { type: 'image/svg+xml' })];
+      expect(await service.fetchStickerObjectUrl('mxc://m/s', { mimetype: 'image/svg+xml' })).toBe('data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E');
+      expect(await service.fetchStickerObjectUrl('mxc://m/s', { mimetype: 'image/png' })).toMatch(/^data:/);
+      expect(asked).toEqual(['original', 'still']);
+    });
   });
 
   it('fetchMediaBytes() downloads authenticated media as an ArrayBuffer through the proxy', async () => {
