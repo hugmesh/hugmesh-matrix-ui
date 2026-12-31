@@ -43,7 +43,7 @@
       </button>
       <button *ngIf="att.cloak !== 'pending'" type="button" class="primary" data-testid="btn-send-attachment"
               (click)="sendAttachment()" [disabled]="busy()">
-        {{ sendLabel(att.file) }}
+        Send image
       </button>
       <button type="button" class="link" data-testid="btn-discard-attachment"
               (click)="discardAttachment()" [disabled]="busy()">

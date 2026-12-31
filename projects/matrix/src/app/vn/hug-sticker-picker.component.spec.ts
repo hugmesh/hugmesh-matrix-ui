@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HugStickerPickerComponent } from './hug-sticker-picker.component';
 import { CharacterPackService, UserEmotesPack } from './character-pack.service';
 import { MatrixService } from '../matrix.service';
-import { MadeStickersService } from './made-stickers.service';
 
 const MY_ID = '@me:test';
 
@@ -40,18 +39,15 @@ describe('HugStickerPickerComponent', () => {
   let component: HugStickerPickerComponent;
   let matrix: MatrixStub;
   let packs: PackStub;
-  let made: { id: string; label: string; picture: Blob }[];
 
   beforeEach(async () => {
     matrix = new MatrixStub();
     packs = new PackStub();
-    made = [];
     await TestBed.configureTestingModule({
       imports: [HugStickerPickerComponent],
       providers: [
         { provide: MatrixService, useValue: matrix },
         { provide: CharacterPackService, useValue: packs },
-        { provide: MadeStickersService, useValue: { list: () => Promise.resolve(made) } },
       ],
     }).compileComponents();
 
@@ -254,27 +250,5 @@ describe('HugStickerPickerComponent', () => {
     await component.press(component.tiles()[0]);
     expect(packs.removeSticker).toHaveBeenCalledOnceWith(MY_ID, 'neutral');
     expect(matrix.sendEvent).not.toHaveBeenCalled();
-  });
-
-  it('offers the stickers from the character makers, and puts one in the pack when it is first sent', async () => {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 256;
-    const png = new Blob([Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]), (x) => x.charCodeAt(0))], { type: 'image/png' });
-    made = [{ id: 'a1', label: 'smug', picture: png }, { id: 'b2', label: 'sad', picture: png }];
-    packs.pack = { pack: {}, images: { 'sad-2': { url: 'mxc://snap/sad', body: 'sad', 'net.hugmesh.sticker': 'b2' } } };
-    await settle();
-    expect(tiles().map((t) => t.getAttribute('aria-label'))).toEqual(['Send sad sticker', 'Send smug sticker']);
-    await component.send(component.tiles()[1]);
-    expect(packs.addSticker).toHaveBeenCalledOnceWith(MY_ID, 'smug', {
-      url: 'mxc://snap/new', body: 'smug', usage: ['sticker'], info: { w: 256, h: 128, mimetype: 'image/png' }, 'net.hugmesh.sticker': 'a1' });
-    expect(matrix.sendEvent.calls.mostRecent().args[2]).toEqual(jasmine.objectContaining({ body: 'smug', url: 'mxc://snap/new' }));
-  });
-
-  it('sends nothing when a made sticker cannot be put in the pack', async () => {
-    made = [{ id: 'a1', label: 'smug', picture: new Blob(['x'], { type: 'image/png' }) }]; packs.pack = null;
-    matrix.uploadMedia.and.rejectWith(new Error('no')); spyOn(console, 'warn');
-    await settle();
-    await component.send(component.tiles()[0]);
-    expect(matrix.sendEvent).not.toHaveBeenCalled();
-    expect(component.status()).toContain('Could not send');
   });
 });
