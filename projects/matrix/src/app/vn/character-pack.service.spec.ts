@@ -2,9 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { CharacterPackService, USER_EMOTES_TYPE } from './character-pack.service';
 import { MatrixService } from '../matrix.service';
 
-/** Minimal MatrixService stub — only getAccountData is exercised here. */
+/** Minimal MatrixService stub: account data only. */
 class MatrixStub {
   getAccountData = jasmine.createSpy('getAccountData').and.resolveTo(null);
+  getAccountDataForUpdate = jasmine.createSpy('getAccountDataForUpdate').and.resolveTo(null);
+  setAccountData = jasmine.createSpy('setAccountData').and.resolveTo(true);
 }
 
 const VALID_PACK = {
@@ -103,5 +105,42 @@ describe('CharacterPackService', () => {
     svc.invalidate('@aria:test');
     await svc.resolveCharacterPack('@aria:test');
     expect(matrix.getAccountData).toHaveBeenCalledTimes(2);
+  });
+
+  const cat = { url: 'mxc://snap/cat', body: 'cat', usage: ['sticker'] };
+  const stored = () => matrix.setAccountData.calls.mostRecent().args[2];
+
+  it('adds a sticker to an empty pack and to one with other content, keeping all of it', async () => {
+    await svc.addSticker('@a:t', 'Party Cat!', cat);
+    expect(stored()).toEqual({ images: { 'party-cat': cat } });
+    const before = { ...VALID_PACK, other: 1 };
+    matrix.getAccountDataForUpdate.and.resolveTo(before);
+    await svc.addSticker('@a:t', 'Party Cat!', cat);
+    expect(stored()).toEqual({ ...before, images: { ...VALID_PACK.images, 'party-cat': cat } });
+  });
+
+  it('never takes a name in use, nor the name of an expression', async () => {
+    matrix.getAccountDataForUpdate.and.resolveTo({ images: { cat: cat, 'cat-2': cat } });
+    await svc.addSticker('@a:t', 'cat', cat);
+    expect(Object.keys(stored().images)).toEqual(['cat', 'cat-2', 'cat-3']);
+    await svc.addSticker('@a:t', 'Happy', cat);
+    expect(Object.keys(stored().images)).toContain('happy-2');
+    await svc.addSticker('@a:t', '***', cat);
+    expect(Object.keys(stored().images)).toContain('sticker');
+  });
+
+  it('removes one sticker only', async () => {
+    matrix.getAccountDataForUpdate.and.resolveTo(VALID_PACK);
+    await svc.removeSticker('@a:t', 'happy');
+    expect(Object.keys(stored().images)).toEqual(['neutral', 'broken', 'alsoBroken']);
+  });
+
+  it('writes nothing when the pack could not be read, and fails when it was not stored', async () => {
+    matrix.getAccountDataForUpdate.and.rejectWith(new Error('502'));
+    await expectAsync(svc.addSticker('@a:t', 'cat', cat)).toBeRejected();
+    expect(matrix.setAccountData).not.toHaveBeenCalled();
+    matrix.getAccountDataForUpdate.and.resolveTo(null);
+    matrix.setAccountData.and.resolveTo(false);
+    await expectAsync(svc.addSticker('@a:t', 'cat', cat)).toBeRejected();
   });
 });

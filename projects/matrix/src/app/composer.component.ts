@@ -317,7 +317,8 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
    * SERVER-OWNED (not a UI-only convention): `mode:'cloak'` when the shield is on
    * and the heavy tier is available (poison-before-ingest), `mode:'none'`
    * otherwise (the server records an honest "skipped" decision and forwards the
-   * bytes unchanged). NON-IMAGE media has no cloak surface and is forwarded
+   * bytes unchanged). On a server without the cloak, images go straight to the
+   * content repo too: the media proxy is off there. NON-IMAGE media has no cloak surface and is forwarded
    * straight to the homeserver content repo.
    *
    * The resulting mxc is held as a pending attachment with its cloak status; the
@@ -343,15 +344,16 @@ export class ComposerComponent implements OnInit, OnChanges, OnDestroy {
       let mxcUri: string;
       let cloak: CloakStatus;
       let cloaked: boolean;
-      if (isImage) {
-        // Route every image through the BFF media proxy (poison-before-ingest for
+      if (isImage && this.capability().available) {
+        // Route the image through the BFF media proxy (poison-before-ingest for
         // `cloak`; server-recorded opt-out for `none`).
         const up = await this.matrix.uploadMediaProtected(file, cloakMode, this.roomId);
         mxcUri = up.mxcUri;
         cloak = up.decision.status;
         cloaked = cloakMode === 'cloak';
       } else {
-        // Non-image: nothing to cloak — forward straight through unchanged.
+        // Nothing to cloak, or no cloak on this server. A server without it has its
+        // media proxy switched off too and answers 500, so the picture goes straight in.
         const up = await this.matrix.uploadMedia(file, file.name);
         mxcUri = up.mxcUri;
         cloak = 'skipped';
