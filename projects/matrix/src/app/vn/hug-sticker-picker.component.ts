@@ -1,7 +1,7 @@
 import { AfterViewInit, Component, ElementRef, EventEmitter, Input, OnDestroy, Output, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatrixService } from '../matrix.service';
-import { CharacterPackService, MADE_STICKER, PackImage, SVG, UserEmotesPack } from './character-pack.service';
+import { CharacterPackService, MADE_STICKER, PackImage, UserEmotesPack } from './character-pack.service';
 import { EXPRESSIONS } from './expression';
 import { MadeStickersService } from './made-stickers.service';
 
@@ -21,8 +21,6 @@ interface StickerTile {
   h?: number;
   /** The pack image's mimetype hint, when present. */
   mimetype?: string;
-  /** The picture of a sticker that is a drawing, for apps that show no SVG. */
-  thumbnail?: Pick<NonNullable<PackImage['info']>, 'thumbnail_url' | 'thumbnail_info'>;
   /** A sticker from the character makers that is not in the chat's pack yet: its picture, sent on first use. */
   made?: { id: string; picture: Blob };
 }
@@ -185,24 +183,11 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
   private async adopt(tile: StickerTile): Promise<StickerTile> {
     if (!tile.made) return tile;
     const me = await this.matrix.whoami();
-    const { picture } = tile.made;
-    const upload = async (file: Blob, ending: string) => {
-      const { mxcUri } = await this.matrix.uploadMedia(new File([file], `${tile.label}.${ending}`, { type: file.type }));
-      if (!mxcUri) throw new Error('the upload gave no address');
-      return mxcUri;
-    };
-    if (!me) throw new Error('not signed in');
-    let mxcUri = await upload(picture, picture.type.split('/')[1]);
-    const size = await this.shownSize(picture) ?? undefined;
-    const drawing = await this.makers.drawing(tile.made);
-    let thumbnail: StickerTile['thumbnail'];
-    if (drawing) {
-      thumbnail = { thumbnail_url: mxcUri, thumbnail_info: { ...size, size: picture.size } };
-      mxcUri = await upload(drawing, 'svg');
-    }
-    const info = drawing ? { ...size, mimetype: SVG, ...thumbnail } : size;
+    const { mxcUri } = await this.matrix.uploadMedia(new File([tile.made.picture], `${tile.label}.png`, { type: tile.made.picture.type }));
+    if (!me || !mxcUri) throw new Error('the upload gave no address');
+    const info = await this.shownSize(tile.made.picture) ?? undefined;
     await this.packs.addSticker(me, tile.label, { url: mxcUri, body: tile.label, usage: ['sticker'], info, [MADE_STICKER]: tile.made.id });
-    return { ...tile, mxc: mxcUri, w: info?.w, h: info?.h, mimetype: info?.mimetype ?? tile.mimetype, thumbnail, made: undefined };
+    return { ...tile, mxc: mxcUri, w: info?.w, h: info?.h, made: undefined };
   }
 
   /** Add the chosen pictures to the member's own stickers. */
@@ -293,7 +278,7 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
   private async toTile(shortcode: string, image: PackImage): Promise<StickerTile | null> {
     let src = '';
     try {
-      src = await this.matrix.fetchStickerObjectUrl(image.url, image.info);
+      src = await this.matrix.fetchStickerObjectUrl(image.url);
     } catch {
       src = '';
     }
@@ -301,7 +286,7 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
       return null;
     }
     this.objectUrls.push(src);
-    const { w, h, mimetype, thumbnail_url, thumbnail_info } = image.info ?? {};
+    const { w, h, mimetype } = image.info ?? {};
     return {
       shortcode,
       mxc: image.url,
@@ -310,7 +295,6 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
       w: typeof w === 'number' ? w : undefined,
       h: typeof h === 'number' ? h : undefined,
       mimetype: typeof mimetype === 'string' ? mimetype : undefined,
-      thumbnail: typeof thumbnail_url === 'string' ? { thumbnail_url, thumbnail_info } : undefined,
     };
   }
 
@@ -342,7 +326,6 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
         mimetype: tile.mimetype ?? DEFAULT_STICKER_MIME,
         w: tile.w ?? DEFAULT_STICKER_DIM,
         h: tile.h ?? DEFAULT_STICKER_DIM,
-        ...tile.thumbnail,
       },
       // Org ext so other clients can recover the VN expression; ignored by
       // clients that don't understand it (the sticker still renders). Canonical
