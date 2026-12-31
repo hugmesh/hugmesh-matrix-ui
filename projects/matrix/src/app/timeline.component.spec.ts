@@ -17,7 +17,6 @@ class MatrixServiceStub {
   messages = jasmine.createSpy('messages').and.resolveTo({ events: [], start: '', end: '' });
   getRelations = jasmine.createSpy('getRelations').and.resolveTo([]);
   fetchMediaObjectUrl = jasmine.createSpy('fetchMediaObjectUrl').and.resolveTo('blob:x');
-  fetchStickerObjectUrl = jasmine.createSpy('fetchStickerObjectUrl').and.resolveTo('blob:x');
   redactEvent = jasmine.createSpy('redactEvent').and.resolveTo('$r');
   sendReaction = jasmine.createSpy('sendReaction').and.resolveTo('$rx');
   mxcToHttp = jasmine.createSpy('mxcToHttp').and.returnValue('https://m/x');
@@ -199,10 +198,10 @@ describe('TimelineComponent', () => {
       expect(row.querySelector('.text')).toBeNull();
     });
 
-    it('shows the original picture of the sticker, not a thumbnail, so that a moving one moves', async () => {
-      const stub = TestBed.inject(MatrixService) as unknown as { fetchStickerObjectUrl: jasmine.Spy };
+    it('hydrates the sticker via the authenticated media fetch (mxc thumbnail)', async () => {
+      const stub = TestBed.inject(MatrixService) as unknown as { fetchMediaObjectUrl: jasmine.Spy };
       await withEvents([sticker()]);
-      expect(stub.fetchStickerObjectUrl.calls.mostRecent().args[0]).toBe('mxc://m/sticker');
+      expect(stub.fetchMediaObjectUrl).toHaveBeenCalledWith('mxc://m/sticker', jasmine.objectContaining({ thumbnail: true }));
     });
 
     it('shows the redacted placeholder (never the image) for a redacted sticker', async () => {

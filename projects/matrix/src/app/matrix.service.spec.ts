@@ -868,23 +868,6 @@ describe('MatrixService (hsproxy — no homeserver token in the browser)', () =>
 
   // ─────────────────────────── Media bytes (3D room texture path) ───────────────────────────
 
-  it('fetchStickerObjectUrl() plays the original, and takes the still for less motion, a huge file or a missing original', async () => {
-    const motion = spyOn(window, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
-    const get = spyOn(service, 'fetchMediaObjectUrl').and.resolveTo('blob:s');
-    const still = jasmine.objectContaining({ thumbnail: true });
-    await service.fetchStickerObjectUrl('mxc://m/s', 500_000);
-    expect(get.calls.allArgs()).toEqual([['mxc://m/s']]);
-    get.calls.reset();
-    await service.fetchStickerObjectUrl('mxc://m/s', 5_000_000);
-    motion.and.returnValue({ matches: true } as MediaQueryList);
-    await service.fetchStickerObjectUrl('mxc://m/s');
-    expect(get.calls.allArgs()).toEqual([['mxc://m/s', still], ['mxc://m/s', still]] as never);
-    get.calls.reset();
-    motion.and.returnValue({ matches: false } as MediaQueryList);
-    get.and.returnValues(Promise.resolve(''), Promise.resolve('blob:still'));
-    expect(await service.fetchStickerObjectUrl('mxc://m/s')).toBe('blob:still');
-  });
-
   it('fetchMediaBytes() downloads authenticated media as an ArrayBuffer through the proxy', async () => {
     const bytes = new Uint8Array([1, 2, 3, 4]).buffer;
     fetchSpy.and.resolveTo({

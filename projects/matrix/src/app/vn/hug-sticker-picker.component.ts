@@ -278,7 +278,7 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
   private async toTile(shortcode: string, image: PackImage): Promise<StickerTile | null> {
     let src = '';
     try {
-      src = await this.matrix.fetchStickerObjectUrl(image.url);
+      src = await this.matrix.fetchMediaObjectUrl(image.url, { thumbnail: true, w: 128, h: 128, method: 'scale' });
     } catch {
       src = '';
     }

@@ -28,7 +28,6 @@ class MatrixServiceStub {
   messages = jasmine.createSpy('messages').and.resolveTo({ events: [], start: '', end: '' });
   getRelations = jasmine.createSpy('getRelations').and.resolveTo([]);
   fetchMediaObjectUrl = jasmine.createSpy('fetchMediaObjectUrl').and.resolveTo('blob:x');
-  fetchStickerObjectUrl = jasmine.createSpy('fetchStickerObjectUrl').and.resolveTo('blob:x');
   redactEvent = jasmine.createSpy('redactEvent').and.resolveTo('$r');
   sendReaction = jasmine.createSpy('sendReaction').and.resolveTo('$rx');
   mxcToHttp = jasmine.createSpy('mxcToHttp').and.returnValue('https://m/x');
