@@ -21,11 +21,10 @@ describe('RoomMediaAddService (posting media from the 3D room)', () => {
     adder = TestBed.inject(RoomMediaAddService);
   });
 
-  it('sends a picture through the protected upload where the server can protect, and straight in elsewhere', async () => {
+  it('sends a picture through the protected upload, protected where the server can', async () => {
     const file = new File(['x'], 'cat.png', { type: 'image/png' });
     expect(await adder.addFile(ROOM, file)).toEqual({ eventId: '$image', kind: 'image', label: 'cat.png' });
-    expect(matrix.uploadMediaProtected).not.toHaveBeenCalled();
-    expect(matrix.uploadMedia).toHaveBeenCalledWith(file);
+    expect(matrix.uploadMediaProtected).toHaveBeenCalledWith(file, 'none', ROOM);
     matrix.cloakCapability.and.resolveTo({ backend: 'x', available: true } as never);
     await adder.addFile(ROOM, file);
     expect(matrix.uploadMediaProtected).toHaveBeenCalledWith(file, 'cloak', ROOM);

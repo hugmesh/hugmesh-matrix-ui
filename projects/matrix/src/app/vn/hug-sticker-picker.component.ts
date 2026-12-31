@@ -28,9 +28,6 @@ interface StickerTile {
 const DEFAULT_STICKER_DIM = 256;
 /** The default `info.mimetype` — B1 #89 registers PNG frames. */
 const DEFAULT_STICKER_MIME = 'image/png';
-/** What a member may add as a sticker. No SVG: it can carry scripts. */
-const STICKER_TYPES = ['image/png', 'image/webp', 'image/gif', 'image/jpeg'];
-const MAX_STICKER_BYTES = 2 * 1024 * 1024;
 
 /**
  * SEND-HALF of the VN sticker round-trip (Phase B1): a MSC2545 sticker picker
@@ -88,10 +85,6 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
   readonly status = signal('');
   /** Index of the roving-focusable tile (the single Tab stop into the grid). */
   readonly activeIndex = signal(0);
-  /** True while the tiles remove instead of send. */
-  readonly removing = signal(false);
-  /** True while the pack is being changed. */
-  readonly saving = signal(false);
   /** True once a send is in flight, to ignore double-activation. */
   private sending = false;
 
@@ -111,7 +104,7 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
 
   /** The accessible name / alt for a tile: "Send <label> sticker". */
   tileLabel(t: StickerTile): string {
-    return `${this.removing() ? 'Remove' : 'Send'} ${t.label} sticker`;
+    return `Send ${t.label} sticker`;
   }
 
   /**
@@ -157,70 +150,12 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
     const tiles: StickerTile[] = [];
     for (const shortcode of shortcodes) {
       const image = pack.images[shortcode];
-      const tile = await this.toTile(shortcode, image);
+      const tile = await this.toTile(shortcode, image, pack);
       if (tile) {
         tiles.push(tile);
       }
     }
     return tiles;
-  }
-
-  /** Add the chosen pictures to the member's own stickers. */
-  async onFiles(ev: Event): Promise<void> {
-    const input = ev.target as HTMLInputElement;
-    const files = Array.from(input.files ?? []);
-    input.value = '';
-    const problems: string[] = [];
-    await this.changePack(async (me) => {
-      for (const file of files) {
-        if (!STICKER_TYPES.includes(file.type)) {
-          problems.push(`${file.name} is not a PNG, WebP, GIF or JPEG picture.`);
-        } else if (file.size > MAX_STICKER_BYTES) {
-          problems.push(`${file.name} is larger than 2 MB.`);
-        } else {
-          const size = await createImageBitmap(file).catch(() => null);
-          if (!size) {
-            problems.push(`${file.name} could not be read as a picture.`);
-            continue;
-          }
-          // Stickers are small: tell other apps to show it at 256 pixels at most.
-          const scale = Math.min(1, DEFAULT_STICKER_DIM / Math.max(size.width, size.height));
-          const info = {
-            w: Math.max(1, Math.round(size.width * scale)), h: Math.max(1, Math.round(size.height * scale)), mimetype: file.type,
-          };
-          size.close();
-          const label = file.name.replace(/\.[^.]*$/, '') || 'sticker';
-          const { mxcUri } = await this.matrix.uploadMedia(file);
-          if (!mxcUri) throw new Error('the upload gave no address');
-          await this.packs.addSticker(me, label, { url: mxcUri, body: label, usage: ['sticker'], info });
-        }
-      }
-    }, 'Could not add the sticker. Please try again.');
-    if (problems.length) this.status.set([this.status(), ...problems].filter(Boolean).join(' '));
-  }
-
-  /** A tile was pressed: send it, or take it out of the pack. */
-  async press(tile: StickerTile): Promise<void> {
-    if (!this.removing()) return this.send(tile);
-    await this.changePack((me) => this.packs.removeSticker(me, tile.shortcode), 'Could not remove the sticker. Please try again.');
-    if (this.tiles().length === 0) this.removing.set(false);
-  }
-
-  private async changePack(change: (me: string) => Promise<void>, failed: string): Promise<void> {
-    if (this.saving()) return;
-    this.saving.set(true);
-    this.status.set('');
-    try {
-      const me = await this.matrix.whoami();
-      if (!me) throw new Error('not signed in');
-      await change(me);
-    } catch (e: unknown) {
-      console.warn('sticker pack change failed', e);
-      this.status.set(failed);
-    }
-    this.revokeAll();
-    await this.load();
-    this.saving.set(false);
   }
 
   /** Canonical expressions first (in B1 enum order), then any extra shortcodes. */
@@ -243,7 +178,7 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
   }
 
   /** Resolve one pack image into a render tile (or null if its media won't fetch). */
-  private async toTile(shortcode: string, image: PackImage): Promise<StickerTile | null> {
+  private async toTile(shortcode: string, image: PackImage, pack: UserEmotesPack): Promise<StickerTile | null> {
     let src = '';
     try {
       src = await this.matrix.fetchMediaObjectUrl(image.url, { thumbnail: true, w: 128, h: 128, method: 'scale' });
@@ -254,15 +189,31 @@ export class HugStickerPickerComponent implements AfterViewInit, OnDestroy {
       return null;
     }
     this.objectUrls.push(src);
-    const { w, h, mimetype } = image.info ?? {};
+    const info = this.imageInfo(pack, shortcode);
     return {
       shortcode,
       mxc: image.url,
       label: image.body && image.body.trim().length > 0 ? image.body : shortcode,
       src,
-      w: typeof w === 'number' ? w : undefined,
-      h: typeof h === 'number' ? h : undefined,
-      mimetype: typeof mimetype === 'string' ? mimetype : undefined,
+      w: info?.w,
+      h: info?.h,
+      mimetype: info?.mimetype,
+    };
+  }
+
+  /** Read the raw pack image `info` (w/h/mimetype) when present — the pack the
+   *  parsing service normalises drops `info`, so we read it off the raw entry the
+   *  service exposes only via the parsed PackImage; defaults are applied at send. */
+  private imageInfo(pack: UserEmotesPack, shortcode: string): { w?: number; h?: number; mimetype?: string } | null {
+    const raw = (pack.images[shortcode] as unknown as Record<string, unknown>)?.['info'];
+    if (!raw || typeof raw !== 'object') {
+      return null;
+    }
+    const r = raw as Record<string, unknown>;
+    return {
+      w: typeof r['w'] === 'number' ? (r['w'] as number) : undefined,
+      h: typeof r['h'] === 'number' ? (r['h'] as number) : undefined,
+      mimetype: typeof r['mimetype'] === 'string' ? (r['mimetype'] as string) : undefined,
     };
   }
 

@@ -25,11 +25,9 @@ export class RoomMediaAddService {
     if (file.type.startsWith('image/')) {
       // As in the chat's own composer: protected from AI training by default,
       // wherever the server can do that.
-      const cloak = (await this.matrix.cloakCapability()).available;
+      const mode = (await this.matrix.cloakCapability()).available ? 'cloak' : 'none';
       const size = await createImageBitmap(file).catch(() => null);
-      // Without the cloak the server's media proxy is off as well, so the picture goes straight in.
-      const { mxcUri } = cloak ? await this.matrix.uploadMediaProtected(file, 'cloak', roomId)
-        : await this.matrix.uploadMedia(file);
+      const { mxcUri } = await this.matrix.uploadMediaProtected(file, mode, roomId);
       const info = { w: size?.width, h: size?.height, mimetype: file.type, size: file.size };
       size?.close();
       return { eventId: await this.matrix.sendImage(roomId, uploaded(mxcUri), file, info), kind: 'image', label };

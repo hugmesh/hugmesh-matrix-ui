@@ -1521,23 +1521,11 @@ export class MatrixService {
     return (await r.json()) as T;
   }
 
-  /** As {@link getAccountData}, for changing what is there: null only when nothing is stored yet, and a
-   *  failed read throws, so that nobody writes over data they could not see. */
-  async getAccountDataForUpdate<T>(userId: string, type: string): Promise<T | null> {
-    const r = await this.hsFetch(`${this.baseUrl}/_matrix/client/v3/user/${this.enc(userId)}/account_data/${this.enc(type)}`, { headers: this.headers() });
-    if (r.status === 404) return null;
-    if (!r.ok) throw new Error(`account data not read: ${r.status}`);
-    return (await r.json()) as T;
-  }
-
-  /** Returns whether the server stored it. */
-  async setAccountData(userId: string, type: string, content: unknown): Promise<boolean> {
-    const r = await this.hsFetch(`${this.baseUrl}/_matrix/client/v3/user/${this.enc(userId)}/account_data/${this.enc(type)}`, {
+  async setAccountData(userId: string, type: string, content: unknown): Promise<void> {
+    await this.hsFetch(`${this.baseUrl}/_matrix/client/v3/user/${this.enc(userId)}/account_data/${this.enc(type)}`, {
       method: 'PUT', headers: this.jsonHeaders(), body: JSON.stringify(content),
     });
-    return r.ok;
   }
-
 
   // ─────────────────────────── Search / presence ───────────────────────────
 
