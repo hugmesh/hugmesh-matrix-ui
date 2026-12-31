@@ -302,7 +302,7 @@ export class TimelineComponent implements OnChanges {
         if (e.type === 'm.sticker') {
           // MSC2545 sticker: the content.url mxc is the sticker image itself,
           // rendered as an authenticated blob thumbnail like m.image.
-          this.imageUrls[e.eventId] = await this.matrix.fetchMediaObjectUrl(url, { thumbnail: true, w: 160, h: 160, method: 'scale' });
+          this.imageUrls[e.eventId] = await this.matrix.fetchStickerObjectUrl(url, e.content?.info?.size);
         } else if (e.msgtype === 'm.image') {
           this.imageUrls[e.eventId] = await this.matrix.fetchMediaObjectUrl(url, { thumbnail: true, w: 240, h: 240, method: 'scale' });
         } else if (e.msgtype === 'm.audio' || e.msgtype === 'm.video') {

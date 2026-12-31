@@ -1468,6 +1468,14 @@ export class MatrixService {
     return URL.createObjectURL(blob);
   }
 
+  /** A sticker's own picture, so that a moving one moves: a thumbnail is always a still. The still is for people who
+   *  asked their device for less motion, for very large pictures, and when the original cannot be had. */
+  async fetchStickerObjectUrl(mxcUri: string, size?: unknown): Promise<string> {
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || (typeof size === 'number' && size > 4_000_000);
+    return (still ? '' : await this.fetchMediaObjectUrl(mxcUri))
+      || this.fetchMediaObjectUrl(mxcUri, { thumbnail: true, w: 160, h: 160, method: 'scale' });
+  }
+
   /**
    * Fetch authenticated media as RAW BYTES (the 3D room's texture path: the
    * chat3d host base64-encodes these bytes into the §5 `placeMedia` envelope —
