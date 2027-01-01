@@ -1,5 +1,4 @@
 import { Injectable } from '@angular/core';
-import { SVG } from './character-pack.service';
 
 /** A sticker saved from a character maker, with its picture. */
 export interface MadeSticker { id: string; label: string; picture: Blob }
@@ -23,20 +22,12 @@ export class MadeStickersService {
       const got = await Promise.all(own.map(async (s): Promise<MadeSticker | null> => {
         const b = await fetch(`${BASE}/${encodeURIComponent(s.id)}/body`, { credentials: 'include' }).catch(() => null);
         const picture = b?.ok ? await b.blob() : null;
-        return picture?.type.startsWith('image/') && picture.type !== SVG
+        return picture?.type.startsWith('image/') && picture.type !== 'image/svg+xml'
           ? { id: s.id, label: String(s.label || s.expression || 'sticker'), picture } : null;
       }));
       return got.filter((s) => s !== null);
     } catch {
       return [];
     }
-  }
-
-  /** The drawing behind a still one, which stays sharp at any size. Null for the ones that are only a picture. */
-  async drawing(s: { id: string; picture: Blob }): Promise<Blob | null> {
-    if (s.picture.type !== 'image/png') return null;
-    const r = await fetch(`${BASE}/${encodeURIComponent(s.id)}/svg`, { credentials: 'include' }).catch(() => null);
-    const got = r?.ok ? await r.blob() : null;
-    return got?.type.startsWith(SVG) ? new Blob([got], { type: SVG }) : null;
   }
 }
