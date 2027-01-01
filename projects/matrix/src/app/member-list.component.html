@@ -1,6 +1,6 @@
 <section class="member-list" data-testid="member-list" aria-label="Room members">
   <header>
-    <h3>Members<ng-container *ngIf="access() === 'ok'"> ({{ rows().here.length }})</ng-container></h3>
+    <h3>Members<ng-container *ngIf="access() === 'ok'"> ({{ members().length }})</ng-container></h3>
     <a [routerLink]="['rooms', roomId()]" [relativeTo]="mount"><span aria-hidden="true">←</span> Back</a>
   </header>
 
@@ -21,102 +21,45 @@
 
   <ng-container *ngIf="access() === 'ok'">
 
-  @if (discord(); as d) {
-    <p class="note" data-testid="member-list-discord">Connected to #{{ d.channel }} on {{ d.server }}@if (onlineText(); as t) {<span>. {{ t }}</span>}</p>
-  }
+  <div class="invite-row">
+    <label class="sr" for="member-invite">Invite a user by id</label>
+    <hug-mesh-user-picker inputId="member-invite" testId="input-invite-user" [(ngModel)]="inviteUser"
+                          placeholder="@user:server" describedBy="member-invite-help"
+                          (enterKey)="doInvite()" />
+    <button type="button" data-testid="btn-invite"
+            aria-describedby="member-invite-help" (click)="doInvite()">Invite</button>
+  </div>
+  <p id="member-invite-help" class="field-help" data-testid="member-invite-help">
+    Enter a full Matrix id like <code>&#64;user:server</code> to invite someone to this room.
+  </p>
 
   <!-- ANNOUNCED invite/kick outcome: a homeserver rejection (403 power level,
        invalid target) surfaces here — never a silent no-op. -->
   <p *ngIf="status()" class="status" role="status" aria-live="polite"
      data-testid="member-list-status">{{ status() }}</p>
 
-  @if (rows().here.length + rows().reading.length > 8) {
-    <label class="find">Find a person
-      <input type="search" data-testid="member-find" [ngModel]="query()" (ngModelChange)="query.set($event)" />
-    </label>
-  }
-
-  <details class="invite">
-    <summary data-testid="member-invite-open">Invite someone</summary>
-    <div class="invite-row">
-      <label class="sr" for="member-invite">Invite a user by id</label>
-      <hug-mesh-user-picker inputId="member-invite" testId="input-invite-user" [(ngModel)]="inviteUser"
-                            placeholder="@user:server" describedBy="member-invite-help"
-                            (enterKey)="doInvite()" />
-      <button type="button" data-testid="btn-invite"
-              aria-describedby="member-invite-help" (click)="doInvite()">Invite</button>
-    </div>
-    <p id="member-invite-help" class="field-help" data-testid="member-invite-help">
-      Enter a full Matrix id like <code>&#64;user:server</code> to invite someone to this room.
-    </p>
-  </details>
+  <!-- Shared describedby target for the per-row Kick buttons: one hint explains
+       the action so every Kick button announces it without duplicating copy. -->
+  <p id="member-kick-help" class="field-help" data-testid="member-kick-help">
+    Kick removes a member from this room. They can rejoin if the room is public or they are
+    invited again. Requires sufficient power level.
+  </p>
 
   <ul>
-    @for (r of shown().here; track r.key) {
-      <li class="member" [attr.data-testid]="'member-' + r.key"><ng-container *ngTemplateOutlet="row; context: { $implicit: r }" /></li>
-    }
+    <li *ngFor="let m of members()" class="member" [attr.data-testid]="'member-' + m.userId">
+      <span class="dot" [attr.data-testid]="'member-presence-' + m.userId"
+            [class.online]="m.presence === 'online'"
+            [class.unavailable]="m.presence === 'unavailable'"
+            [attr.aria-label]="'Presence: ' + (m.presence || 'offline')"
+            role="img"></span>
+      <span class="avatar" aria-hidden="true" [style.background-image]="bg(m)"></span>
+      <span class="name" [attr.title]="m.userId">{{ label(m) }}</span>
+      <span class="power" [attr.data-testid]="'member-power-' + m.userId">{{ powerLabel(m.powerLevel) }}</span>
+      <button type="button" class="kick" [attr.data-testid]="'btn-kick-' + m.userId"
+              [attr.aria-label]="'Kick ' + ariaName(m)"
+              aria-describedby="member-kick-help" (click)="doKick(m)">Kick</button>
+      <hug-role-actions [target]="m.userId" [targetName]="label(m)" [isSelf]="m.userId === me()"></hug-role-actions>
+    </li>
   </ul>
-
-  @if (rows().reading.length) {
-    <h4>On Discord, not in the chat yet ({{ rows().reading.length }})</h4>
-    <p class="field-help">They can read this room's channel on Discord. Being listed here sends them nothing.</p>
-    <ul data-testid="member-list-reading">
-      @for (r of shown().reading; track r.key) {
-        <li class="member" [attr.data-testid]="'member-' + r.key"><ng-container *ngTemplateOutlet="row; context: { $implicit: r }" /></li>
-      }
-    </ul>
-    @if (discord()?.more_people) { <p class="field-help">Only the first {{ discord()?.people?.length }} people are listed.</p> }
-  }
-  @if (query() && !shown().here.length && !shown().reading.length) { <p class="note" role="status">Nobody by that name.</p> }
-
-  <ng-template #row let-r>
-    <button #line type="button" class="person" (keydown.escape)="opened() === r.key && toggle(r.key)" [attr.data-testid]="'member-open-' + r.key" [attr.aria-expanded]="opened() === r.key" (click)="toggle(r.key)">
-      <span class="avatar" aria-hidden="true" [style.background-image]="r.member ? bg(r.member) : ''">{{ r.member?.avatarUrl ? '' : initial(r) }}</span>
-      @if (presenceOf(r); as p) {
-        <span class="dot" [class]="p" [attr.data-testid]="'member-presence-' + r.key" [attr.aria-label]="'Presence: ' + presenceText(p)" role="img"></span>
-      }
-      <span class="who">
-        <span class="name" [attr.title]="r.member?.userId ?? r.discord?.username">{{ nameOf(r) }}</span>
-        @if (secondLine(r); as t) { <span class="more">{{ t }}</span> }
-      </span>
-      @if (r.member && r.member.powerLevel >= 50) {
-        <span class="power" [attr.data-testid]="'member-power-' + r.key">{{ powerLabel(r.member.powerLevel) }}</span>
-      }
-    </button>
-
-    @if (opened() === r.key) {
-      <div class="card" [attr.data-testid]="'member-card-' + r.key" (keydown.escape)="toggle(r.key); line.focus()">
-        <dl>
-          @if (r.member) { <div><dt>Chat address</dt><dd>{{ r.member.userId }}</dd></div> }
-          @if (r.discord; as d) {
-            <div><dt>Discord</dt><dd>{{ d.name }} ({{ d.username }})</dd></div>
-            @if (d.account; as a) { <div><dt>Mesh account</dt><dd [attr.data-testid]="'member-account-' + r.key">{{ a.username }}</dd></div> }
-            @if (d.status) { <div><dt>Now</dt><dd>{{ presenceText(d.status) }}@if (deviceText(d); as t) {<span> on {{ t }}</span>}</dd></div> }
-            @if (d.activity; as a) { <div><dt>Activity</dt><dd>{{ activityText(a) }}</dd></div> }
-            @if (d.roles.length) {
-              <div><dt>Discord roles</dt><dd class="roles">@for (x of d.roles; track $index) {<span class="role"><span class="swatch" aria-hidden="true" [style.background]="x.color"></span>{{ x.name }}</span>}</dd></div>
-            }
-            @if (d.joined_at) { <div><dt>On the server since</dt><dd>{{ d.joined_at | date: 'mediumDate' }}</dd></div> }
-          }
-        </dl>
-        @if (r.member; as m) {
-          @if (m.userId !== me() && mayKick()) {
-            <button type="button" class="kick" [attr.data-testid]="'btn-kick-' + m.userId"
-                    [attr.aria-label]="'Kick ' + ariaName(m)"
-                    [attr.aria-describedby]="'member-kick-help'" (click)="doKick(m)">Kick</button>
-            <p id="member-kick-help" class="field-help" data-testid="member-kick-help">
-              Removes them from this room. They can come back if the room is public or they are invited again.
-            </p>
-          }
-          <details class="safety" #safety (toggle)="safetyOpen.set(safety.open)">
-            <summary [attr.data-testid]="'member-safety-' + m.userId">{{ session.isMod() ? 'Block or moderate' : 'Block or report' }}</summary>
-            @if (safetyOpen()) {
-              <hug-role-actions [target]="m.userId" [targetName]="label(m)" [isSelf]="m.userId === me()" [inline]="true"></hug-role-actions>
-            }
-          </details>
-        }
-      </div>
-    }
-  </ng-template>
   </ng-container>
 </section>

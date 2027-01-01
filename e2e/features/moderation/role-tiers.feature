@@ -69,10 +69,11 @@ Feature: Additive moderation tiers gate by platform role (mod/admin)
     And "e2e-matrix-mod" opens the moderation panel
     Then the MOD moderation tier is visible
 
-  # A member's line opens their details and the moderation tools: Escape closes
-  # them and gives the focus back to the line.
+  # The role-actions disclosure menu (non-inline) is the keyboard a11y surface:
+  # Escape closes it and restores focus to the trigger. Asserted via the
+  # member-list usage where role-actions renders its trigger button.
   @cluster
-  Scenario: a member's details restore focus to their line on Escape (a11y)
+  Scenario: role-actions disclosure restores focus to its trigger on Escape (a11y)
     Given "e2e-matrix-mod" has a seeded session
     When "e2e-matrix-mod" opens a room member list
     And "e2e-matrix-mod" opens a member's moderation menu

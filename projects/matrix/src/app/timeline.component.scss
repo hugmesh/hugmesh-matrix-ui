@@ -29,10 +29,6 @@
 .bubble{display:flex;flex-direction:column;gap:2px;min-width:0;max-width:46rem;overflow-wrap:anywhere;background:var(--hugm-chat-bubble-theirs, transparent);color:var(--hugm-chat-bubble-theirs-text, inherit);border-radius:var(--hugm-chat-bubble-radius, 0);padding:var(--hugm-chat-bubble-pad, 0)}
 .bubble.mine{background:var(--hugm-chat-bubble-mine, transparent);color:var(--hugm-chat-bubble-mine-text, inherit)}
 .sender{font-weight:600;font-size:calc(13px * var(--hugm-text-scale, 1));color:var(--hugm-chat-accent, inherit)}
-/* The lightness follows the surface (look-rules), so every hue stays readable on it. */
-.sender.hued{color:hsl(var(--hue) 75% var(--hugm-name-lightness, 78%))}
-.sent-at{font-weight:400;font-size:calc(11px * var(--hugm-text-scale, 1));color:var(--hug-text-muted, #a8acc4);margin-left:6px}
-.show-media{align-self:flex-start;min-height:32px;padding:0 12px}
 /* Radio-provenance chip, following the .pill/.badge chip conventions. */
 .mesh-badge{font-size:calc(11px * var(--hugm-text-scale, 1));border:1px solid #b7a7e6;border-radius:12px;background:#f0ebfb;color:#4b3a7a;padding:0 6px;align-self:flex-start;white-space:nowrap}
 /* --hug-text-muted, not #666: #666 was 3.23:1 on the dark panel (WCAG 1.4.3). */
