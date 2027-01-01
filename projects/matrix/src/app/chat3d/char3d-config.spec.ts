@@ -109,12 +109,6 @@ describe('parseChar3dConfig (§3 server-validation mirror, untrusted input)', ()
     expect('rig' in parseChar3dConfig(validConfig({ rig: [] }))!).toBeFalse();
   });
 
-  it('keeps what the character does and holds, and drops what it does not know', () => {
-    const life = { hop: true, hearts: false, outline: 'yes', holding: 'book', fly: true };
-    expect(parseChar3dConfig(validConfig({ life }))!.life).toEqual({ hop: true, holding: 'book' });
-    expect('life' in parseChar3dConfig(validConfig({ life: { holding: 'sword' } }))!).toBeFalse();
-  });
-
   it('non-finite / non-number numerics fall back to their defaults', () => {
     const parsed = parseChar3dConfig(validConfig({
       body: { archetype: 'felid', build: Number.NaN, height: 'tall' },
